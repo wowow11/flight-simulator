@@ -75,10 +75,18 @@ try {
     if ($hit) { return $hit.id } else { return '' }
   }
   $kv = Kv-Id
-  if (-not $kv) { Wrangler-Text kv namespace create flight-live-trail | Out-Null; $kv = Kv-Id }
+  if (-not $kv) {
+    $made = Wrangler-Text kv namespace create flight-live-trail
+    $kv = Kv-Id
+    if (-not $kv) { $kv = [regex]::Match($made, '\b[0-9a-f]{32}\b').Value }
+  }
   $toml = "name = `"flight-live`"`nmain = `"worker.js`"`ncompatibility_date = `"2025-10-01`"`nworkers_dev = true`n"
-  if ($kv) { $toml += "`n[triggers]`ncrons = [`"*/2 * * * *`"]`n`n[[kv_namespaces]]`nbinding = `"KV`"`nid = `"$kv`"`n" }
-  else { Write-Host '      航跡儲存空間建立失敗，即時位置仍可使用，但看不到打開網頁之前的航跡。' -ForegroundColor Yellow }
+  $toml += "`n[triggers]`ncrons = [`"*/2 * * * *`"]`n"
+  if ($kv) { $toml += "`n[[kv_namespaces]]`nbinding = `"KV`"`nid = `"$kv`"`n"; Write-Host '      航跡儲存空間：已準備好' }
+  else {
+    Write-Host '      航跡儲存空間沒有建立成功，改用暫存方式。原因：' -ForegroundColor Yellow
+    if (Test-Path "$work\err.txt") { Write-Host ('      ' + ([IO.File]::ReadAllText("$work\err.txt")).Trim()) }
+  }
   [IO.File]::WriteAllText("$work\wrangler.toml", $toml)
   $env:WRANGLER_OUTPUT_FILE_PATH = "$work\out.ndjson"
   Wrangler deploy
@@ -104,6 +112,16 @@ try {
   Write-Host ''
   if (-not $ok) { throw "轉接站已建立，但測試沒有成功（$why）。請過 10 分鐘再執行一次，不用重新登入或取名。" }
   Write-Host "      成功，目前收到 $(@($r.ac).Count) 班的訊號"
+  Write-Host '      檢查航跡記錄…'
+  $st = $null
+  for ($i = 0; $i -lt 10; $i++) {
+    try { $st = Invoke-RestMethod "$url/?status=1&t=$i" -TimeoutSec 30; if ($null -ne $st.lastRecordSecondsAgo) { break } } catch { }
+    try { Invoke-RestMethod "$url/?t=s$i" -TimeoutSec 30 | Out-Null } catch { }
+    Start-Sleep 10
+  }
+  if ($st -and $null -ne $st.lastRecordSecondsAgo) { Write-Host "      航跡記錄正常（$($st.storage)）" }
+  elseif (@($r.ac).Count -eq 0) { Write-Host '      目前沒有航班訊號，有航班起飛後會自動開始記錄。' }
+  else { Write-Host "      航跡還沒開始記錄（$($st | ConvertTo-Json -Compress)）。請把這個畫面截圖回報，即時位置仍可使用。" -ForegroundColor Yellow }
 
   $js = "// 即時資料轉接站網址；由 setup-cloudflare.bat 自動填入`nwindow.LIVE_URL='$url';`n"
   $utf8 = New-Object Text.UTF8Encoding $false

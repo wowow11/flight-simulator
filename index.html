@@ -187,15 +187,16 @@ function lpos(L,m){const q=L.p[L.p.length-1],dt=Math.max(0,m-q[0]),km=q[4]*dt/60
 // 有訊號的航班，加上依班表列出的其餘航班（off：目前沒有訊號，不畫在地圖上）
 function liveAll(){const a=liveF();return a.concat(sched().filter(f=>!a.some(x=>x.no===f.no)).map(f=>({...f,off:1}))).sort((x,y)=>x.t0-y.t0)}
 // 向轉接站要這架飛機先前的航跡，補上從起飛開始的部分
-async function backfill(L){if(!L.h||L.bf)return;L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[g(cloud,'full')]:[];
+async function backfill(L){if(!L.h||L.bf)return;if(L.bt>3&&L.bt%6){L.bt++;return}L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[g(cloud,'full')]:[];
  const res=await Promise.allSettled(/live\.json$/.test(LV.url)?[g(LV.url,'full'),g(LV.url,'recent'),...q]:[g(LV.url,'full')]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
- if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;if(L.bt>3)L.bf=1;return}
+ if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;return}
  pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=0;
  for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null)p[3]=alt;alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}
  // 只留這一趟：從出發機場最後一次離地前開始
  const A=AP[FL.find(f=>f[0]===L.no)[1]];let k=-1;o.forEach((p,i)=>{if(i&&!p[5]&&o[i-1][5]&&dkm(p[1],p[2],A[0],A[1])<15)k=i});if(k>0){L.to=o[k][0];o=o.filter((p,i)=>i>=k-60)}else if(o.length&&o[0][3]<5000&&dkm(o[0][1],o[0][2],A[0],A[1])<40)L.to=o[0][0];
  const last=o.length?o[o.length-1][0]:0;L.p=o.concat(L.p.filter(p=>p[0]>last+.02));L.v=(L.v||0)+1;if(S.lv){F=liveAll();drawCard();board()}}
 const clock=(m,z)=>new Date(m*6e4+AP[z][3]*36e5).toISOString().slice(11,16);
+function estPath(L){const c=FL.find(f=>f[0]===L.no),A=AP[c[1]],q=L.p[0];if(!q||q[5]||dkm(q[1],q[2],A[0],A[1])<25)return[];const P=PA[c[1]+c[2]],n=24,D=AP[c[2]],tot=dkm(A[0],A[1],D[0],D[1]),u=1-Math.min(1,dkm(q[1],q[2],D[0],D[1])/tot),e=P.at(u),o=[];for(let i=0;i<=n;i++){const k=i/n,x=P.at(u*k);o.push([x[0]+(q[1]-e[0])*k,x[1]+(q[2]-e[1])*k,q[3]*Math.min(1,k*u*tot/250)])}return o}
 function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FL.find(f=>f[0]===L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
  return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):L.t?tyOf(L.t):sch[2],reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,east:c[1]!=='HND',t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
   p:{at:()=>lpos(L,abs())},hd:()=>{const q=L.p[L.p.length-1];if(abs()-q[0]<1)return L.trk*R;const[o,a]=lpos(L,abs()),D=AP[L.b];return Math.atan2(D[0]-o,my(D[1])-my(a))},
@@ -208,7 +209,7 @@ function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*
   const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>1500)L.p.splice(1,1);
   L.ft=m;L.eo=L.ea=0;if(old){const n=lpos(L,m);if(dkm(old[0],old[1],n[0],n[1])<60){L.eo=old[0]-n[0];L.ea=old[1]-n[1]}}}
  try{localStorage.setItem('liveTrail',JSON.stringify(LV.fl))}catch{}}
-function loadTrail(){try{const o=JSON.parse(localStorage.getItem('liveTrail')||'{}'),m=abs();for(const k in o)if(m-o[k].p[o[k].p.length-1][0]<110){LV.fl[k]=o[k];o[k].eo=o[k].ea=o[k].bf=0}}catch{}}
+function loadTrail(){try{const o=JSON.parse(localStorage.getItem('liveTrail')||'{}'),m=abs();for(const k in o)if(m-o[k].p[o[k].p.length-1][0]<110){LV.fl[k]=o[k];o[k].eo=o[k].ea=o[k].bf=o[k].bt=0}}catch{}}
 // 沒有設定網址時，自動找這台電腦上「即時航班」開的轉接站
 const LOCAL='http://localhost:8765/live.json';
 async function probe(){if(LV.url)return;try{const r=await fetch(LOCAL,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(r.ok&&Array.isArray((await r.json()).ac)&&!LV.url){LV.url=LOCAL;LV.auto=1}}catch{}}
@@ -216,7 +217,7 @@ async function poll(){clearTimeout(LV.timer);if(!S.lv)return;if(!LV.url&&!docume
  if(LV.url&&!document.hidden){try{const u=LV.url.replace(/\/+$/,''),r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status);const j=await r.json();if(!Array.isArray(j.ac))throw Error('格式不符');if(!S.lv)return;ingest(j);for(const k in LV.fl)backfill(LV.fl[k]);LV.ok=Date.now();LV.err=''}catch(e){LV.err=e.name==='TimeoutError'?'連線逾時':'連線失敗（'+(e.message||e)+'）';if(LV.auto){LV.url='';LV.auto=0;LV.err=''}}
   if(!S.lv)return;const a=F.map(f=>f.no+f.reg).join();F=liveAll();if(LV.first&&F.length){LV.first=false;if(!F.some(f=>f.lv&&f.no===S.sel))S.sel=(F.find(f=>f.lv)||F.find(f=>f.t1>S.t)||F[0]).no;drawCard()}if(a!==F.map(f=>f.no+f.reg).join()){drawCard();board()}lvNote()}
  LV.timer=setTimeout(poll,15000)}
-function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'還沒連上即時資料。在電腦上：請雙擊桌面的「即時航班」，這個頁面會自動連上。在手機上：請貼上轉接站網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.some(f=>f.lv)?`即時位置，收到 ${F.filter(f=>f.lv).length} 班的訊號，約每 15 秒更新。離岸收不到訊號時會標示「推算」。`:'目前收不到任何航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。下方仍可查看班表。'):'連線中…'}
+function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'還沒連上即時資料。在電腦上：請雙擊桌面的「即時航班」，這個頁面會自動連上。在手機上：請貼上轉接站網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.some(f=>f.lv)?`即時位置，收到 ${F.filter(f=>f.lv).length} 班的訊號，約每 15 秒更新。粉紅實線是收到的航跡，虛線是推算。`:'目前收不到任何航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。下方仍可查看班表。'):'連線中…'}
 document.addEventListener('visibilitychange',()=>{if(S.lv&&!document.hidden)poll()});
 function build(){if(S.lv){F=liveAll();return}if(S.real){F=Object.keys(trk()).filter(k=>k!=='fail'&&FL.some(f=>f[0]===k)).map(real).sort((x,y)=>x.t0-y.t0);return}
  F=sched()}
@@ -295,6 +296,7 @@ function draw(){if(S.fol){const f=F.find(f=>f.no===S.sel);if(f){const[o,a]=f.p.a
  const on=F.filter(shown),sel=F.find(f=>f.no===S.sel);
  const one=on.filter(f=>f.no===S.sel),keys=new Set(S.real?[]:one.map(f=>f.a+f.b));if(S.real)for(const f of one){g.strokeStyle='#ffffffb0';g.lineWidth=1.4;for(let i=1;i<f.all.length;i++){const a=f.all[i-1],b=f.all[i];g.setLineDash(b[0]-a[0]>5?[4,6]:[]);g.beginPath();g.moveTo(X(a[1]),Y(a[2]));g.lineTo(X(b[1]),Y(b[2]));g.stroke()}}g.lineWidth=1.5;g.setLineDash([5,6]);g.strokeStyle='#ffffff80';
  for(const k of keys){g.beginPath();for(let i=0;i<=48;i++){const[o,a]=PA[k].at(i/48);g[i?'lineTo':'moveTo'](X(o),Y(a))}g.stroke()}g.setLineDash([]);
+ if(sel&&sel.lv&&shown(sel)){const e=estPath(sel.lv);if(e.length){g.strokeStyle='#ff9cc6';g.lineWidth=2;g.setLineDash([6,6]);g.beginPath();e.forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke();g.setLineDash([])}}
  if(sel&&shown(sel)){const s=state(sel,S.t);if(s.f>0){g.strokeStyle='#ff5fa2';g.lineWidth=3;g.beginPath();trail(sel,S.t).forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke()}}
  g.font='500 14px Barlow,"Noto Sans TC",sans-serif';g.textBaseline='middle';
  for(const k in AP){const[o,a,n]=AP[k],x=X(o),y=Y(a);g.fillStyle='#ff5fa2';g.beginPath();g.arc(x,y,4.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
@@ -413,7 +415,7 @@ function make3(T){
   const sh=[flat(wing(1),.01),flat(wing(-1),.01),flat([[-h,-L*.42],[0,-L/2],[h,-L*.42],[h,L*.3],[0,L/2],[-h,L*.3]],.01)].map(q=>q.rotateX(Math.PI/2));
   return cache[k]={o,fin,sh}}
  const finM={};for(const k in AL)finM[k]=new T.MeshPhongMaterial({color:AL[k][1],shininess:40});
- const mdl={};let rl=null,rk='';function model(f){let m=mdl[f.no];if(m&&m.ty===f.ty)return m;if(m)sc.remove(m.g,m.s,m.l);const p=parts(f.ty),gp=new T.Group(),sd=new T.Group();gp.rotation.order='YXZ';
+ const mdl={};let rl=null,rk='',el=null,ek='';const eM=new T.LineDashedMaterial({color:'#ff9cc6',dashSize:.3,gapSize:.14,transparent:true});function model(f){let m=mdl[f.no];if(m&&m.ty===f.ty)return m;if(m)sc.remove(m.g,m.s,m.l);const p=parts(f.ty),gp=new T.Group(),sd=new T.Group();gp.rotation.order='YXZ';
   for(const[q,mt]of p.o)gp.add(new T.Mesh(q,mt));gp.add(new T.Mesh(p.fin,finM[f.al]));for(const c of gp.children){c.renderOrder=c.material.map?6:5;c.material.transparent=true}for(const q of p.sh){const s=new T.Mesh(q,shM);s.renderOrder=3;sd.add(s)}
   const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45}));sc.add(gp,sd,l);return mdl[f.no]={g:gp,s:sd,l,ty:f.ty}}
  const poly=p=>{const c=new T.CurvePath();for(let i=1;i<p.length;i++)c.add(new T.LineCurve3(p[i-1],p[i]));return c};
@@ -442,6 +444,8 @@ function make3(T){
   for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=m.s.visible=true;m.l.visible=p.s.gs!=null;p.y+=gr*u;
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
    m.s.position.set(p.x,TOP+.009,p.z);m.s.scale.setScalar(u);m.s.rotation.y=-p.h;m.l.position.set(p.x,TOP+.008,p.z);m.l.scale.y=Math.max(.001,p.y-TOP-.008)}
+  // 紀錄開始前的推算路段
+  const eL=S.lv&&pos[S.sel]&&pos[S.sel].f.lv,eK=eL?S.sel+eL.r+eL.p[0][0]:'';if(eK!==ek){ek=eK;if(el){sc.remove(el);el.geometry.dispose();el=null}if(eL){const v=estPath(eL).map(([o,a,h])=>new T.Vector3(LX(o),ALT(h)+.004,LZ(a)));if(v.length){el=new T.Line(new T.BufferGeometry().setFromPoints(v),eM);el.computeLineDistances();el.renderOrder=4;sc.add(el)}}}
   // 已飛航跡
   const sp=pos[S.sel],tk=sp&&sp.s.f>0?S.sel+S.real+(S.lv?sp.f.lv.p.length+'v'+sp.f.lv.v:'')+S.d+Math.floor(S.t/(sp.f.t1-sp.f.t0)*300)+'|'+Math.round(Math.log(C.d)*6):'';
   if(tk!==trK){trK=tk;if(tr){sc.remove(tr);tr.geometry.dispose();tr=null}
