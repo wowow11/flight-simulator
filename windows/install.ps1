@@ -30,7 +30,9 @@ try {
     New-Item -ItemType Directory -Force $dst | Out-Null
     $old = Last-Day "$dst\tracks\index.js"; $new = Last-Day "$src\tracks\index.js"
     foreach ($f in Get-ChildItem $src -Force) {
-      if ($f.Name -in '.github', 'site.yml.txt', 'install-windows.bat', 'setup-github.bat', 'update-mac.command', 'tracks') { continue }
+      if ($f.Name -in '.github', 'site.yml.txt', 'install-windows.bat', 'setup-github.bat', 'setup-cloudflare.bat', 'update-mac.command', 'tracks') { continue }
+      # 已設定過的轉接站網址不要被空白的蓋掉
+      if ($f.Name -eq 'live-url.js' -and (Test-Path "$dst\live-url.js") -and [IO.File]::ReadAllText($f.FullName) -notmatch "LIVE_URL='https") { continue }
       Copy-Item $f.FullName $dst -Recurse -Force
     }
     if ($old -and $old -ge $new) {

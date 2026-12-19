@@ -98,7 +98,7 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 <p>航空公司標籤是模擬器自製的色塊，不是官方商標。自行加入的 logo 與照片只存在你的瀏覽器，不會上傳，換裝置需要重新加入。</p>
 <p>班表來源：<a href="https://www.pttweb.cc/bbs/Japan_Travel/M.1792754967.A.B25">PTT 整理的 ANA 時刻</a>、<a href="https://info.flightmapper.net/route/JAL_JL_HND_TSA">FlightMapper</a>、<a href="https://tokyo.letsgojp.com/archives/765208/">樂吃購！日本</a>。海岸線：Natural Earth。地形：ITU-R P.1511 全球高程資料（約 9 公里網格）。衛星影像：NASA Blue Marble，為無雲合成影像，不是即時畫面，亮度經過調整。機場周邊影像：<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a>（Contains modified Copernicus Sentinel data 2016 &amp; 2017），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，經裁切、調整亮度與淡化邊緣。</p></div></main>
 
-<script src="config.js"></script><script src="land.js"></script><script src="dem.js"></script><script src="tracks/index.js"></script>
+<script src="live-url.js"></script><script src="config.js"></script><script src="land.js"></script><script src="dem.js"></script><script src="tracks/index.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -187,8 +187,8 @@ function lpos(L,m){const q=L.p[L.p.length-1],dt=Math.max(0,m-q[0]),km=q[4]*dt/60
 // 有訊號的航班，加上依班表列出的其餘航班（off：目前沒有訊號，不畫在地圖上）
 function liveAll(){const a=liveF();return a.concat(sched().filter(f=>!a.some(x=>x.no===f.no)).map(f=>({...f,off:1}))).sort((x,y)=>x.t0-y.t0)}
 // 向轉接站要這架飛機先前的航跡，補上從起飛開始的部分
-async function backfill(L){if(!L.h||L.bf)return;L.bf=1;const u=LV.url.replace(/\/+$/,''),g=async k=>{const r=await fetch(`${u}${u.includes('?')?'&':'?'}trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()};
- const res=await Promise.allSettled([g('full'),g('recent')]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
+async function backfill(L){if(!L.h||L.bf)return;L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[g(cloud,'full')]:[];
+ const res=await Promise.allSettled(/live\.json$/.test(LV.url)?[g(LV.url,'full'),g(LV.url,'recent'),...q]:[g(LV.url,'full')]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
  if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;if(L.bt>3)L.bf=1;return}
  pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=0;
  for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null)p[3]=alt;alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}

@@ -88,9 +88,11 @@ try {
   else { Api POST "repos/$repo/pages" @{ build_type = 'workflow' } | Out-Null }
 
   $keep = (Gh api "repos/$repo/contents/tracks/index.js").ok
+  $blank = [IO.File]::ReadAllText((Join-Path $root 'live-url.js')) -notmatch "LIVE_URL='https"
+  $keepUrl = $blank -and (Gh api "repos/$repo/contents/live-url.js").ok
   $files = @(Get-ChildItem $root -Recurse -File -Force | ForEach-Object {
       [pscustomobject]@{ full = $_.FullName; path = $_.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/') } } |
-    Where-Object { $_.path -notmatch '__pycache__|^\.git/|^site\.yml\.txt$' -and -not ($keep -and $_.path -like 'tracks/*') })
+    Where-Object { $_.path -notmatch '__pycache__|^\.git/|^site\.yml\.txt$' -and -not ($keep -and $_.path -like 'tracks/*') -and -not ($keepUrl -and $_.path -eq 'live-url.js') })
   if ($keep) { Write-Host '      保留網站上已累積的航跡' }
   Write-Host "[4/5] 上傳 $($files.Count) 個檔案…"
   $head = (Api GET "repos/$repo/git/ref/heads/main").object.sha
