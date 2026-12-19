@@ -46,6 +46,7 @@ try {
   foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
     if (-not $d) { continue }
     New-Link $d '台日航班模擬器' "$dst\index.html" $icon
+    New-Link $d '即時航班' "$dst\live-windows.bat" $icon
     New-Link $d '更新航班航跡' "$dst\update-windows.bat" $icon
   }
 
@@ -68,7 +69,7 @@ try {
   }
 
   Write-Host ''
-  Write-Host '  安裝完成！桌面有「台日航班模擬器」和「更新航班航跡」兩個捷徑。' -ForegroundColor Green
+  Write-Host '  安裝完成！桌面有「台日航班模擬器」「即時航班」「更新航班航跡」三個捷徑。' -ForegroundColor Green
   Start-Process "$dst\index.html"
 } catch {
   Write-Host ''
