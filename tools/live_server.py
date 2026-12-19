@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """在自己的電腦開啟模擬器，並轉接 adsb.lol 的即時位置。只用 Python 標準函式庫，只有這台電腦連得到。"""
-import functools, http.server, json, os, re, sys, threading, time, urllib.request, webbrowser
+import functools, gzip, http.server, json, os, re, sys, threading, time, urllib.request, webbrowser
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PORT = 8765
@@ -27,7 +27,7 @@ def live():
                         if WANT.match(x.get('flight') or '') and x.get('lat') is not None:
                             age = x.get('seen_pos', 0)
                             if x['hex'] not in out or age < out[x['hex']]['age']:
-                                out[x['hex']] = {'f': x['flight'].strip(), 'r': x.get('r', ''), 't': x.get('t', ''), 'lat': x['lat'], 'lon': x['lon'],
+                                out[x['hex']] = {'h': x['hex'], 'f': x['flight'].strip(), 'r': x.get('r', ''), 't': x.get('t', ''), 'lat': x['lat'], 'lon': x['lon'],
                                                  'alt': x.get('alt_baro', 0), 'gs': x.get('gs', 0), 'trk': x.get('track', x.get('true_heading')),
                                                  'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
                 except Exception as e:
@@ -39,16 +39,37 @@ def live():
         return cache['body']
 
 
+def trace(hexid, kind):
+    q = urllib.request.Request(f'https://adsb.lol/data/traces/{hexid[-2:]}/trace_{kind}_{hexid}.json',
+                               headers={'User-Agent': 'flight-simulator (personal, non-commercial)', 'Accept-Encoding': 'gzip', 'Referer': 'https://adsb.lol/'})
+    with urllib.request.urlopen(q, timeout=20) as r:
+        b = r.read()
+    return gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split('?')[0] != '/live.json':
             return super().do_GET()
-        b = live()
+        m = re.search(r'[?&]trace=([0-9a-f]{6})&k=(full|recent)$', self.path)
+        try:
+            b = trace(*m.groups()) if m else live()
+        except Exception as e:
+            print('航跡查詢失敗：', e)
+            b = None
         self.send_response(200 if b else 502)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('Access-Control-Allow-Origin', '*')  # 只有公開航班資料，讓直接開啟的網頁也能使用
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
         self.end_headers()
         self.wfile.write(b or b'{"error":"adsb.lol unavailable"}')
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+        self.end_headers()
 
     def end_headers(self):
         if self.path.split('?')[0] != '/live.json':

@@ -38,7 +38,7 @@
 ## 即時位置
 瀏覽器不允許網頁直接連到 adsb.lol，所以需要一個轉接站。兩種方式擇一或都用。
 
-**A. 在 Windows 電腦上看**：雙擊 `live-windows.bat`（安裝後是桌面的「即時航班」）。需要 Python。使用期間不要關閉黑色視窗，上方選單選「即時位置（ADS-B）」。
+**A. 在 Windows 電腦上看**：雙擊 `live-windows.bat`（安裝後是桌面的「即時航班」）。需要 Python。使用期間不要關閉黑色視窗，上方選單選「即時位置（ADS-B）」。黑色視窗開著時，從其他捷徑打開的模擬器也會自動連上。
 
 **B. 在手機或網站上看**：用免費的 Cloudflare Workers 當轉接站。
 1. 到 https://dash.cloudflare.com 註冊並登入。

@@ -184,6 +184,18 @@ const dkm=(o,a,p,b)=>Math.hypot((o-p)*Math.cos((a+b)/2*R),a-b)*111.2;
 function lpos(L,m){const q=L.p[L.p.length-1],dt=Math.max(0,m-q[0]),km=q[4]*dt/60;let o=q[1],a=q[2];
  if(km>0){if(dt<1){a+=km*Math.cos(L.trk*R)/111.2;o+=km*Math.sin(L.trk*R)/111.2/Math.cos(a*R)}else{const D=AP[L.b],d=dkm(o,a,D[0],D[1]),u=Math.min(.97,km/Math.max(1,d));o+=(D[0]-o)*u;a+=(D[1]-a)*u}}
  const e=Math.exp(-(m-L.ft)*30);return[o+L.eo*e,a+L.ea*e]}
+// 有訊號的航班，加上依班表列出的其餘航班（off：目前沒有訊號，不畫在地圖上）
+function liveAll(){const a=liveF();return a.concat(sched().filter(f=>!a.some(x=>x.no===f.no)).map(f=>({...f,off:1}))).sort((x,y)=>x.t0-y.t0)}
+// 向轉接站要這架飛機先前的航跡，補上從起飛開始的部分
+async function backfill(L){if(!L.h||L.bf)return;L.bf=1;const u=LV.url.replace(/\/+$/,''),g=async k=>{const r=await fetch(`${u}${u.includes('?')?'&':'?'}trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()};
+ const res=await Promise.allSettled([g('full'),g('recent')]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
+ if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;if(L.bt>3)L.bf=1;return}
+ pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=0;
+ for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null)p[3]=alt;alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}
+ // 只留這一趟：從出發機場最後一次離地前開始
+ const A=AP[FL.find(f=>f[0]===L.no)[1]];let k=-1;o.forEach((p,i)=>{if(i&&!p[5]&&o[i-1][5]&&dkm(p[1],p[2],A[0],A[1])<15)k=i});if(k>0){L.to=o[k][0];o=o.filter((p,i)=>i>=k-60)}else if(o.length&&o[0][3]<5000&&dkm(o[0][1],o[0][2],A[0],A[1])<40)L.to=o[0][0];
+ const last=o.length?o[o.length-1][0]:0;L.p=o.concat(L.p.filter(p=>p[0]>last+.02));L.v=(L.v||0)+1;if(S.lv){F=liveAll();drawCard();board()}}
+const clock=(m,z)=>new Date(m*6e4+AP[z][3]*36e5).toISOString().slice(11,16);
 function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FL.find(f=>f[0]===L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
  return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):L.t?tyOf(L.t):sch[2],reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,east:c[1]!=='HND',t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
   p:{at:()=>lpos(L,abs())},hd:()=>{const q=L.p[L.p.length-1];if(abs()-q[0]<1)return L.trk*R;const[o,a]=lpos(L,abs()),D=AP[L.b];return Math.atan2(D[0]-o,my(D[1])-my(a))},
@@ -192,24 +204,28 @@ function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter
 function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*(\d+)\s*$/.exec(x.f||''),no=k&&PRE[k[1]]+k[2],c=FL.find(f=>f[0]===no);if(!c||!isFinite(x.lat)||!isFinite(x.lon))continue;
   const t=m-(x.age||0)/60,g=x.alt==='ground',q=[t,x.lon,x.lat,g?0:Math.max(0,+x.alt||0),(+x.gs||0)*1.852,g?1:0];let L=LV.fl[no];
   // 同一航班但換了飛機，或隔了很久，視為新的一班
-  if(!L||L.r!==(x.r||'')||t-L.p[L.p.length-1][0]>180)L=LV.fl[no]={no,r:x.r||'',t:x.t||'',b:c[2],p:[],trk:0,vr:0,eo:0,ea:0,ft:m};
-  const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>900)L.p.splice(1,1);
+  if(!L||L.r!==(x.r||'')||t-L.p[L.p.length-1][0]>180)L=LV.fl[no]={no,h:x.h||'',r:x.r||'',t:x.t||'',b:c[2],p:[],trk:0,vr:0,eo:0,ea:0,ft:m};
+  const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>1500)L.p.splice(1,1);
   L.ft=m;L.eo=L.ea=0;if(old){const n=lpos(L,m);if(dkm(old[0],old[1],n[0],n[1])<60){L.eo=old[0]-n[0];L.ea=old[1]-n[1]}}}
  try{localStorage.setItem('liveTrail',JSON.stringify(LV.fl))}catch{}}
-function loadTrail(){try{const o=JSON.parse(localStorage.getItem('liveTrail')||'{}'),m=abs();for(const k in o)if(m-o[k].p[o[k].p.length-1][0]<110){LV.fl[k]=o[k];o[k].eo=o[k].ea=0}}catch{}}
-async function poll(){clearTimeout(LV.timer);if(!S.lv)return;
- if(LV.url&&!document.hidden){try{const u=LV.url.replace(/\/+$/,''),r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status);const j=await r.json();if(!Array.isArray(j.ac))throw Error('格式不符');if(!S.lv)return;ingest(j);LV.ok=Date.now();LV.err=''}catch(e){LV.err=e.name==='TimeoutError'?'連線逾時':'連線失敗（'+(e.message||e)+'）'}
-  if(!S.lv)return;const a=F.map(f=>f.no+f.reg).join();F=liveF();if(LV.first&&F.length){LV.first=false;if(!F.some(f=>f.no===S.sel))S.sel=F[0].no;drawCard()}if(a!==F.map(f=>f.no+f.reg).join()){drawCard();board()}lvNote()}
+function loadTrail(){try{const o=JSON.parse(localStorage.getItem('liveTrail')||'{}'),m=abs();for(const k in o)if(m-o[k].p[o[k].p.length-1][0]<110){LV.fl[k]=o[k];o[k].eo=o[k].ea=o[k].bf=0}}catch{}}
+// 沒有設定網址時，自動找這台電腦上「即時航班」開的轉接站
+const LOCAL='http://localhost:8765/live.json';
+async function probe(){if(LV.url)return;try{const r=await fetch(LOCAL,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(r.ok&&Array.isArray((await r.json()).ac)&&!LV.url){LV.url=LOCAL;LV.auto=1}}catch{}}
+async function poll(){clearTimeout(LV.timer);if(!S.lv)return;if(!LV.url&&!document.hidden){await probe();if(!S.lv)return;lvNote()}
+ if(LV.url&&!document.hidden){try{const u=LV.url.replace(/\/+$/,''),r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status);const j=await r.json();if(!Array.isArray(j.ac))throw Error('格式不符');if(!S.lv)return;ingest(j);for(const k in LV.fl)backfill(LV.fl[k]);LV.ok=Date.now();LV.err=''}catch(e){LV.err=e.name==='TimeoutError'?'連線逾時':'連線失敗（'+(e.message||e)+'）';if(LV.auto){LV.url='';LV.auto=0;LV.err=''}}
+  if(!S.lv)return;const a=F.map(f=>f.no+f.reg).join();F=liveAll();if(LV.first&&F.length){LV.first=false;if(!F.some(f=>f.lv&&f.no===S.sel))S.sel=(F.find(f=>f.lv)||F.find(f=>f.t1>S.t)||F[0]).no;drawCard()}if(a!==F.map(f=>f.no+f.reg).join()){drawCard();board()}lvNote()}
  LV.timer=setTimeout(poll,15000)}
-function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'即時位置需要一個轉接站，請貼上網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.length?`即時位置，共 ${F.length} 班，約每 15 秒更新。離岸收不到訊號時會標示「推算」。`:'目前收不到這 20 個航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。'):'連線中…'}
+function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'還沒連上即時資料。在電腦上：請雙擊桌面的「即時航班」，這個頁面會自動連上。在手機上：請貼上轉接站網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.some(f=>f.lv)?`即時位置，收到 ${F.filter(f=>f.lv).length} 班的訊號，約每 15 秒更新。離岸收不到訊號時會標示「推算」。`:'目前收不到任何航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。下方仍可查看班表。'):'連線中…'}
 document.addEventListener('visibilitychange',()=>{if(S.lv&&!document.hidden)poll()});
-function build(){if(S.lv){F=liveF();return}if(S.real){F=Object.keys(trk()).filter(k=>k!=='fail'&&FL.some(f=>f[0]===k)).map(real).sort((x,y)=>x.t0-y.t0);return}
- const sum=S.d>=D0;
- F=FL.map(([no,a,b,w,s,est])=>{const [dp,ar,ty]=sum?s:w,t0=mins(dp)-(AP[a][3]-8)*60;let t1=mins(ar)-(AP[b][3]-8)*60;if(t1<t0)t1+=1440;
+function build(){if(S.lv){F=liveAll();return}if(S.real){F=Object.keys(trk()).filter(k=>k!=='fail'&&FL.some(f=>f[0]===k)).map(real).sort((x,y)=>x.t0-y.t0);return}
+ F=sched()}
+function sched(){const sum=S.d>=D0;
+ return FL.map(([no,a,b,w,s,est])=>{const [dp,ar,ty]=sum?s:w,t0=mins(dp)-(AP[a][3]-8)*60;let t1=mins(ar)-(AP[b][3]-8)*60;if(t1<t0)t1+=1440;
   const out=a==='HND'?20:12;
   return{no,al:no.slice(0,2),a,b,dp,ar,ty,t0,t1,up:t0+out,dn:t1-8,est:sum&&(est||S.d<D1),p:PA[a+b],east:a!=='HND'}}).sort((x,y)=>x.t0-y.t0)}
 // 速度曲線：爬升 25 分、下降 30 分，其餘巡航；回傳航程比例、高度、地速
-function state(f,t){if(f.lv)return f.st();if(t<f.t0)return{s:'pre',f:0};if(t>=f.t1)return{s:'arr',f:1};if(f.st)return f.st(t);if(t<f.up)return{s:'out',f:0,alt:0};if(t>=f.dn)return{s:'in',f:1,alt:0};
+function state(f,t){if(f.lv)return f.st();if(f.off)return t<f.t0?{s:'pre',f:0}:t>=f.t1?{s:'arr',f:1}:{s:'none',f:0};if(t<f.t0)return{s:'pre',f:0};if(t>=f.t1)return{s:'arr',f:1};if(f.st)return f.st(t);if(t<f.up)return{s:'out',f:0,alt:0};if(t>=f.dn)return{s:'in',f:1,alt:0};
  const T=f.dn-f.up,x=t-f.up,c=25,d=30,lo=.35,k=1-lo;
  const I=x=>{let r=lo*x;r+=k*(x<c?x*x/2/c:c/2+Math.min(x,T-d)-c);if(x>T-d){const y=x-(T-d);r+=k*(y-y*y/2/d)}return r};
  const v=lo+k*Math.min(1,x/c,(T-x)/d),fl=TY[f.ty].fl[f.east?0:1]*100;
@@ -217,7 +233,7 @@ function state(f,t){if(f.lv)return f.st();if(t<f.t0)return{s:'pre',f:0};if(t>=f.
 // 已飛航跡 [經度,緯度,高度]；航向（弧度，北為 0）
 const trail=(f,t)=>{if(f.pts)return f.pts(t);const e=Math.min(t,f.dn-.01),o=[];if(e-f.up>1)for(let i=0;i<=50;i++){const s=state(f,f.up+(e-f.up)*i/50),q=f.p.at(s.f);o.push([q[0],q[1],s.alt])}return o};
 const head=(f,s)=>{if(f.hd)return f.hd(f.t0+s.f*(f.t1-f.t0));const A=f.p.at(Math.max(0,s.f-.004)),B=f.p.at(Math.min(1,s.f+.004));return Math.atan2(B[0]-A[0],my(B[1])-my(A[1]))};
-const ST={pre:'未起飛',out:'滑行',up:'爬升',cr:'巡航',down:'下降',in:'已落地',arr:'已抵達'};
+const ST={pre:'未起飛',out:'滑行',up:'爬升',cr:'巡航',down:'下降',in:'已落地',arr:'已抵達',none:'無訊號'};
 const shown=f=>!S.ha.includes(f.al)&&!S.ht.includes(f.ty);
 
 // ---- 機型輪廓（公尺，機頭朝上）----
@@ -284,7 +300,7 @@ function draw(){if(S.fol){const f=F.find(f=>f.no===S.sel);if(f){const[o,a]=f.p.a
  for(const k in AP){const[o,a,n]=AP[k],x=X(o),y=Y(a);g.fillStyle='#ff5fa2';g.beginPath();g.arc(x,y,4.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
   if(k==='HND')W-x<120?label(n+' '+k,W-8,y+22,'right'):label(n+' '+k,x+12,y+14);else if(k==='TSA')label(n+' '+k,x+12,y+18);else label(n+' '+k,x-10,y-14,x<100?'left':'right')}
  hits=[];tg=[];const sc=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800));
- for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr')continue;
+ for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
   const me=f.no===S.sel;hits.push([f.no,x,y]);
   g.save();g.translate(x+lift*.8,y+lift);g.rotate(an);g.scale(sc,sc);g.fillStyle='#03202b55';g.fill(P.body);g.fill(P.wing);g.restore();
@@ -335,7 +351,7 @@ function applySat(){if(S.sat&&!satImg)loadSat();$('sat').setAttribute('aria-pres
 // 世界座標：x=經度-130.6、z=-(麥卡托緯度差)，1 單位約 1 經度
 const C={az:-.1,el:.85,d:30,x:0,y:0,z:0,gaz:-.1,gel:.85,gd:30,gx:0,gz:0,off:2.5}; // g 開頭為鏡頭目標值
 const LX=o=>o-130.6,LZ=a=>my(30.6)-my(a),FOV=36*R,TOP=.05;
-const home=()=>{const t=2*Math.tan(FOV/2);C.gaz=-.1;C.gel=.72;const w=mq.matches?W:W-390;C.gd=Math.min(58,Math.max((mq.matches?25:27)/(t*w/H),15/t));C.gx=mq.matches?-1:(W-w)/2*C.gd*t/H*.8;C.gz=mq.matches?0:1.2;view.x=130.6;view.y=my(30.6);view.k=1;base=fit};
+const home=()=>{const t=2*Math.tan(FOV/2);C.gaz=-.1;C.gel=.72;const w=mq.matches?W:W-390,wide=w/H>1.75;C.gd=Math.min(58,Math.max((mq.matches?25:27)/(t*w/H),(wide?18.5:15)/t));C.gx=mq.matches?-1:(W-w)/2*C.gd*t/H*.8;C.gz=mq.matches?0:wide?1.5:1.2;view.x=130.6;view.y=my(30.6);view.k=1;base=fit};
 const pan=(x,y)=>{if(S.fol)return;const k=C.d*2*Math.tan(FOV/2)/H,c=Math.cos(C.az),s=Math.sin(C.az);y/=Math.max(.35,Math.sin(C.el));C.gx-=(x*c+y*s)*k;C.gz-=(y*c-x*s)*k;C.gx=Math.min(14,Math.max(-14,C.gx));C.gz=Math.min(12,Math.max(-12,C.gz))};
 function load3(){if(G||load3.on)return;load3.on=1;const s=document.createElement('script');s.src=window.SIM?.three||'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
  s.onload=()=>{try{G=make3(window.THREE);home();Object.assign(C,{d:C.gd*1.25,az:C.gaz,el:1.45,x:C.gx,z:C.gz});if(S.fol)setFol(true)}catch(e){console.warn(e);G=null;S.v3=false}dim()};
@@ -413,7 +429,7 @@ function make3(T){
   const k=S.d+Math.floor(S.t/2);if(k!==nk){nk=k;nightImg(u=>130.6+X0+u*(X1-X0),w=>my(30.6)-(Z0+w*(Z1-Z0)));nt.needsUpdate=true}
   const ha=(S.t/60+.7-12)*15*R,lt=Math.max(0,Math.min(1,.25+Math.cos(ha)*1.1));bg.copy(nit).lerp(day,lt);sc.background=bg;sc.fog.color.copy(bg);hemi.intensity=.6;sun.intensity=.2+.28*lt;sun.position.set(-Math.sin(ha)*8,5+4*lt,6);
   // 位置
-  const pos={};for(const f of F){const m=mdl[f.no],s=state(f,S.t),me=f.no===S.sel,vis=on.includes(f)&&(me||(s.s!=='pre'&&s.s!=='arr'));if(!vis){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}
+  const pos={};for(const f of F){const m=mdl[f.no],s=state(f,S.t),me=f.no===S.sel,vis=on.includes(f)&&s.s!=='none'&&(me&&!f.off||(s.s!=='pre'&&s.s!=='arr'));if(!vis){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}
    const[o,a]=f.p.at(s.f);pos[f.no]={f,s,x:LX(o),z:LZ(a),y:ALT(s.alt),h:head(f,s)}}
   // 鏡頭
   const fp=S.fol&&pos[S.sel];if(fp){C.x+=(fp.x-C.x)*Math.max(q,S.spd>100?.5:q);C.z+=(fp.z-C.z)*Math.max(q,S.spd>100?.5:q);C.y+=(fp.y-C.y)*q;C.gaz=-fp.h+C.off;C.gx=C.x;C.gz=C.z}else{ease('x','gx',q);ease('z','gz',q);C.y+=(TOP-C.y)*q}
@@ -427,7 +443,7 @@ function make3(T){
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
    m.s.position.set(p.x,TOP+.009,p.z);m.s.scale.setScalar(u);m.s.rotation.y=-p.h;m.l.position.set(p.x,TOP+.008,p.z);m.l.scale.y=Math.max(.001,p.y-TOP-.008)}
   // 已飛航跡
-  const sp=pos[S.sel],tk=sp&&sp.s.f>0?S.sel+S.real+(S.lv?sp.f.lv.p.length:'')+S.d+Math.floor(S.t/(sp.f.t1-sp.f.t0)*300)+'|'+Math.round(Math.log(C.d)*6):'';
+  const sp=pos[S.sel],tk=sp&&sp.s.f>0?S.sel+S.real+(S.lv?sp.f.lv.p.length+'v'+sp.f.lv.v:'')+S.d+Math.floor(S.t/(sp.f.t1-sp.f.t0)*300)+'|'+Math.round(Math.log(C.d)*6):'';
   if(tk!==trK){trK=tk;if(tr){sc.remove(tr);tr.geometry.dispose();tr=null}
    if(tk){const f=sp.f,pts=[];for(const[o,a,h]of trail(f,S.t)){const v=new T.Vector3(LX(o),ALT(h)+(S.real||S.lv?.002:.03)*Math.min(1,C.d/3),LZ(a));if(!pts.length||v.distanceTo(pts[pts.length-1])>.0008)pts.push(v)}
     if(pts.length>1){tr=new T.Mesh(new T.TubeGeometry(S.real||S.lv?poly(pts):new T.CatmullRomCurve3(pts),S.real||S.lv?Math.min(1500,pts.length*2):80,.001*C.d,6),trM);tr.renderOrder=4;sc.add(tr)}}}
@@ -443,14 +459,14 @@ function make3(T){
 const card=document.createElement('div');card.id='card';const mq=matchMedia('(max-width:900px)');
 const place=()=>(mq.matches?$('slot'):$('map')).append(card);mq.addEventListener('change',place);place();
 function drawCard(){const f=F.find(f=>f.no===S.sel);card.hidden=!f;if(!f)return;const t=TY[f.ty];
- card.innerHTML=`<h2><span class="hd">${PIC['L-'+f.al]?`<img src="${PIC['L-'+f.al]}" alt="${AL[f.al][0]}">`:`<i style="background:${AL[f.al][1]}">${AL[f.al][0]}</i>`}${f.no}</span><button id="cx" aria-label="關閉">×</button></h2><div>${AP[f.a][2]} ${f.lv?'':f.dp} → ${AP[f.b][2]} ${f.lv?'':f.ar}</div>${PIC[`P-${f.al}-${f.ty}`]?`<img class="ph" src="${PIC[`P-${f.al}-${f.ty}`]}" alt="${AL[f.al][0]} ${t.n}">`:svg(f.ty,AL[f.al][1],72,90).replace('viewBox="-36 -36 72 72"','viewBox="-50 -32 100 64"')}<span style="font-size:14px">${t.m}，機長 ${t.L} m，翼展 ${t.S} m</span><dl><div><dt>飛機編號</dt><dd>${f.reg||(f.day?"紀錄缺漏":"起飛後才確定")}</dd></div><div><dt>機型</dt><dd>${t.n}</dd></div><div><dt>狀態</dt><dd id="c0"></dd></div><div><dt>${f.lv?'預估剩餘':'剩餘時間'}</dt><dd id="c1"></dd></div><div><dt>高度</dt><dd id="c2"></dd></div><div><dt>地速</dt><dd id="c3"></dd></div></dl><button id="fol" aria-pressed="${S.fol}">${S.fol?'停止跟隨':'跟隨這架飛機'}</button><small>${f.lv?`<span id="age"></span>；班表 ${f.sch}`:f.day?`${f.reg?'':'紀錄缺少機號與機型，外形依班表機型；'}${f.day} 紀錄${f.sch?'；班表 '+f.sch:''}`:`高度、地速為模擬值${f.est?'；時刻為推估':''}`}</small><div class="pk">${[['L-'+f.al,'logo'],[`P-${f.al}-${f.ty}`,'飛機照片']].map(([k,n],i)=>`<label>${PIC[k]?'更換':'加入'}${n}<input type="file" accept="image/*" data-k="${k}" id="pk${i}"></label>${PIC[k]?`<button data-k="${k}" aria-label="移除${n}">移除</button>`:''}`).join('')}</div><small id="msg" role="status"></small>`;
+ card.innerHTML=`<h2><span class="hd">${PIC['L-'+f.al]?`<img src="${PIC['L-'+f.al]}" alt="${AL[f.al][0]}">`:`<i style="background:${AL[f.al][1]}">${AL[f.al][0]}</i>`}${f.no}</span><button id="cx" aria-label="關閉">×</button></h2><div>${AP[f.a][2]} ${f.dp} → ${AP[f.b][2]} ${f.ar}</div>${f.lv?'<div><b id="dpx"></b>　<b id="arx"></b></div>':''}${PIC[`P-${f.al}-${f.ty}`]?`<img class="ph" src="${PIC[`P-${f.al}-${f.ty}`]}" alt="${AL[f.al][0]} ${t.n}">`:svg(f.ty,AL[f.al][1],72,90).replace('viewBox="-36 -36 72 72"','viewBox="-50 -32 100 64"')}<span style="font-size:14px">${t.m}，機長 ${t.L} m，翼展 ${t.S} m</span><dl><div><dt>飛機編號</dt><dd>${f.reg||(f.day?"紀錄缺漏":f.off?"收到訊號後顯示":"起飛後才確定")}</dd></div><div><dt>機型</dt><dd>${t.n}</dd></div><div><dt>狀態</dt><dd id="c0"></dd></div><div><dt>${f.lv?'預估剩餘':'剩餘時間'}</dt><dd id="c1"></dd></div><div><dt>高度</dt><dd id="c2"></dd></div><div><dt>地速</dt><dd id="c3"></dd></div></dl><button id="fol" aria-pressed="${S.fol}">${S.fol?'停止跟隨':'跟隨這架飛機'}</button><small>${f.lv?`<span id="age"></span>，班表時刻如上`:f.off?'目前沒有收到訊號，以上為班表時刻':f.day?`${f.reg?'':'紀錄缺少機號與機型，外形依班表機型；'}${f.day} 紀錄${f.sch?'；班表 '+f.sch:''}`:`高度、地速為模擬值${f.est?'；時刻為推估':''}`}</small><div class="pk">${[['L-'+f.al,'logo'],[`P-${f.al}-${f.ty}`,'飛機照片']].map(([k,n],i)=>`<label>${PIC[k]?'更換':'加入'}${n}<input type="file" accept="image/*" data-k="${k}" id="pk${i}"></label>${PIC[k]?`<button data-k="${k}" aria-label="移除${n}">移除</button>`:''}`).join('')}</div><small id="msg" role="status"></small>`;
  card.querySelectorAll('.pk input').forEach((e,i)=>e.onchange=()=>e.files[0]&&setPic(e.dataset.k,e.files[0],!i));card.querySelectorAll('.pk button').forEach(e=>e.onclick=()=>delPic(e.dataset.k));
  $('fol').onclick=()=>setFol(!S.fol);$('cx').onclick=()=>{S.sel='';S.fol=false;drawCard();board()};live()}
 function live(){const f=F.find(f=>f.no===S.sel);if(!f||!$('c0'))return;const s=state(f,S.t),air=s.gs!=null,l=Math.ceil(s.s==='pre'?f.t0-S.t:f.t1-S.t);
  const set=(i,v)=>{if($(i).textContent!==v)$(i).textContent=v};
- set('c0',ST[s.s]+(s.gap?'（推算）':''));if(f.lv){const a=Math.round((abs()-f.lv.p[f.lv.p.length-1][0])*60);set('age',a<90?`訊號 ${a} 秒前`:`已 ${Math.round(a/60)} 分鐘沒有訊號`)}set('c1',s.s==='arr'?'—':(s.s==='pre'?'起飛前 ':'')+(l>=60?Math.floor(l/60)+' 小時 ':'')+l%60+' 分');set('c2',air?s.alt.toLocaleString()+' ft':'地面');set('c3',air?Math.round(s.gs/10)*10+' km/h':'—')}
+ set('c0',ST[s.s]+(s.gap?'（推算）':''));if(f.lv){const a=Math.round((abs()-f.lv.p[f.lv.p.length-1][0])*60);set('dpx',f.lv.to?'實際起飛 '+clock(f.lv.to,f.a):(f.lv.bt>3||f.lv.v?'起飛時間沒有紀錄':'起飛時間查詢中'));set('arx',s.s==='in'?'已落地':s.s==='out'?'':'預估抵達 '+clock(abs()+f.t1-S.t,f.b));set('age',a<90?`訊號 ${a} 秒前`:`已 ${Math.round(a/60)} 分鐘沒有訊號`)}set('c1',s.s==='arr'||s.s==='none'?'—':(s.s==='pre'?'起飛前 ':'')+(l>=60?Math.floor(l/60)+' 小時 ':'')+l%60+' 分');set('c2',air?s.alt.toLocaleString()+' ft':'地面');set('c3',air?Math.round(s.gs/10)*10+' km/h':'—')}
 function board(){$('bd').innerHTML=F.filter(shown).map(f=>`<button class="r" data-n="${f.no}" aria-current="${f.no===S.sel}"><span class="no"><i style="background:${AL[f.al][1]}"></i>${f.no}</span><span>${TY[f.ty].n}${f.reg?`<small>${f.reg}</small>`:''}</span><span>${f.a} ${f.dp} → ${f.b} ${f.ar}${f.est?' <small>推估</small>':''}</span><span class="bar"><i style="left:${f.t0/14.4}%;width:${(f.t1-f.t0)/14.4}%;background:${AL[f.al][1]}"></i><u></u></span><span class="st"></span></button>`).join('')||'<p style="padding:16px 0">所有航班都被篩選隱藏了，點上方的機型或航空公司恢復顯示。</p>';tick()}
-function tick(){let n=0;for(const r of $('bd').querySelectorAll('.r')){const f=F.find(f=>f.no===r.dataset.n),s=state(f,S.t),e=r.querySelector('.st'),o=s.s!=='pre'&&s.s!=='arr';if(s.gs!=null)n++;if(e.textContent!==ST[s.s]){e.textContent=ST[s.s];e.className='st'+(o?' on':'')}r.querySelector('u').style.left=S.t/14.4+'%'}
+function tick(){let n=0;for(const r of $('bd').querySelectorAll('.r')){const f=F.find(f=>f.no===r.dataset.n),s=state(f,S.t),e=r.querySelector('.st'),o=s.s!=='pre'&&s.s!=='arr'&&s.s!=='none';if(s.gs!=null)n++;if(e.textContent!==ST[s.s]){e.textContent=ST[s.s];e.className='st'+(o?' on':'')}r.querySelector('u').style.left=S.t/14.4+'%'}
  $('clk').textContent=hm(S.t);const nx=F.find(f=>shown(f)&&f.t0>S.t),wd='日一二三四五六'[new Date(S.d+'T00:00Z').getUTCDay()],tx=`${S.d.replaceAll('-','/')}（${wd}）台灣時間，`+(n?`${n} 架飛行中`:nx?`下一班 ${nx.no}，${hm(nx.t0)} 出發`:'今日航班已結束'),[nd,nt]=twNow();$('nw').hidden=nd!==S.d;$('nw').style.left=nt/14.4+'%';if($('sub').textContent!==tx)$('sub').textContent=tx;
  if(document.activeElement!==$('t')||S.play)$('t').value=S.t;live()}
 function filters(){$('types').innerHTML=['788','789','781','333','320','32N'].map(k=>`<button data-k="${k}" aria-pressed="${!S.ht.includes(k)}">${svg(k,'#14708a')}<b>${TY[k].n}</b><span>${TY[k].L} × ${TY[k].S} m</span></button>`).join('');
