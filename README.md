@@ -1,2 +1,63 @@
-# flight-simulator
-台日航班模擬器
+# 台日航班模擬器（獨立網站版）
+
+台北（松山、桃園）⇄ 東京羽田的 3D 航班模擬器。不需要 Claude 就能執行。
+
+## 先在電腦上看
+解壓縮後，直接用瀏覽器打開 `index.html`。不必安裝任何東西，但這種開法不會自動更新。
+
+## Windows 安裝
+1. 先把 ZIP **整個解壓縮**（按右鍵 →「解壓縮全部」），不要在壓縮檔裡直接執行。
+2. 雙擊 `install-windows.bat`。如果出現「Windows 已保護您的電腦」，按「其他資訊 → 仍要執行」。
+3. 桌面會出現「台日航班模擬器」和「更新航班航跡」兩個捷徑。
+
+程式裝在 `%LOCALAPPDATA%\FlightSimulator`，不需要系統管理員權限。要移除時，刪掉這個資料夾和捷徑即可。
+
+## 放上網並每天自動更新（免費）
+需要一個 GitHub 帳號。
+
+### Windows 一鍵設定
+在**解壓縮後的資料夾**雙擊 `setup-github.bat`，照畫面在瀏覽器登入 GitHub 並輸入代碼，其餘會自動完成，最後顯示網址。之後換新版程式時再執行一次即可，網站上累積的航跡會保留。
+
+### 手動設定
+1. 在 GitHub 建立新的儲存庫（New repository），選 **Public**，主分支名稱用 `main`。
+2. 在儲存庫按 **Settings → Pages**，把 **Source** 設成 **GitHub Actions**。
+3. 回到儲存庫首頁，按 **Add file → Upload files**，把這個資料夾**裡面**的所有內容拖進去，按 **Commit changes**。
+4. 確認 `.github/workflows/site.yml` 有上傳成功。有些電腦會隱藏 `.github` 資料夾：
+   - Mac：在 Finder 按 `Cmd + Shift + .` 顯示隱藏檔。
+   - 如果還是沒傳上去：按 **Add file → Create new file**，檔名輸入 `.github/workflows/site.yml`，貼上 `site.yml.txt` 的內容。
+5. 按上方的 **Actions**，等「更新航跡並發布網站」出現綠色勾勾。網址會是 `https://你的帳號.github.io/儲存庫名稱/`。
+
+之後每天會自動執行兩次：下載新的 ADS-B 紀錄、挑出這 20 個航班、重新發布網站。想立刻更新，可以到 **Actions → 更新航跡並發布網站 → Run workflow**。
+
+## 裝到手機或電腦
+打開網址後，用瀏覽器選單的「加入主畫面」或「安裝應用程式」。有網路時會自動使用最新版；沒網路時使用上次存下來的內容，沒打開過的日期無法離線觀看。
+
+## 更新程式
+把新版檔案上傳並覆蓋舊檔，網站就會重新發布。**不要覆蓋 `tracks/` 資料夾**，否則會蓋掉自動累積的日期清單。
+
+## 手動更新航跡
+兩種方式擇一。
+
+**A. 在自己的電腦更新**（不需要 GitHub）
+1. 安裝 Python 3.9 以上（Windows 安裝檔可以代為安裝）：https://www.python.org/downloads/ 。Windows 安裝時勾選「Add python.exe to PATH」。
+2. Windows 雙擊桌面的「更新航班航跡」，或資料夾裡的 `update-windows.bat`；Mac 在 `update-mac.command` 上按右鍵選「打開」。
+3. 完成後重新整理 `index.html`。
+
+程式會從最後一天接著補，最多往前 31 天。每天的原始資料約 3.6 GB，邊下載邊篩選，不會存到硬碟，但會用到網路流量，請避免用手機熱點。
+
+**B. 在 GitHub 上手動執行**（不用自己的流量）
+1. 打開 `.github/workflows/site.yml`，刪掉 `schedule:` 和下一行 `- cron: ...`，就不會自動執行。
+2. 想更新時，到 **Actions → 更新航跡並發布網站 → Run workflow**。
+
+要重新產生某一天：`python3 tools/update_tracks.py 2026-12-17`。
+
+## 注意
+- 資料通常晚一到兩天，不是即時位置。
+- 2027 年起會改讀 `globe_history_2027`。如果資料庫改名或停止更新，網站仍可使用，只是不再有新日期。
+- 班表寫在 `index.html` 裡，不會自動更新。
+
+## 資料來源與授權
+- 航跡：[adsb.lol](https://www.adsb.lol) 與其貢獻者，[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。`tracks/` 內的衍生資料同樣以 ODbL 1.0 提供。
+- 機場影像：[Sentinel-2 cloudless - https://s2maps.eu](https://s2maps.eu) by EOX IT Services GmbH（Contains modified Copernicus Sentinel data 2016 & 2017），CC BY 4.0，經裁切與調整。
+- 衛星底圖：NASA Blue Marble。海岸線：Natural Earth。地形：ITU-R P.1511。
+- 3D 程式庫：three.js r128，MIT 授權（見 `three.LICENSE.txt`）。
