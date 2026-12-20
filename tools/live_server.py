@@ -5,8 +5,28 @@ import functools, gzip, http.server, json, os, re, sys, threading, time, urllib.
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PORT = 8765
 TTL = 14  # 秒；不管開幾個分頁，最多這麼久才向 adsb.lol 查一次
-POINTS = [(25.3, 122), (28.5, 127), (31.5, 131.5), (34, 136), (35.6, 140)]  # 沿航線的查詢圓心，半徑 250 海里
-WANT = re.compile(r'^(ANA0*85[1-4]|JAL0*9[6-9]|CAL0*22[0-3]|EVA0*(189|19[0-2])|APJ0*(859|860)|TTW0*21[67])\s*$')
+POINTS = [(25.3, 122), (28.5, 127), (31.5, 131.5), (34, 136), (35.6, 140), (42.3, 141)]  # 沿航線的查詢圓心，半徑 250 海里
+PRE = {'ANA': 'NH', 'JAL': 'JL', 'CAL': 'CI', 'EVA': 'BR', 'APJ': 'MM', 'TTW': 'IT', 'SJX': 'JX', 'JJP': 'GK', 'JTA': 'NU', 'TGW': 'TR',
+       'CPA': 'CX', 'AXM': 'AK', 'XAX': 'D7', 'AIQ': 'FD', 'TVJ': 'VZ', 'TLM': 'SL', 'UIA': 'B7', 'MDA': 'AE'}
+CORE = 'NH851 NH852 NH853 NH854 JL96 JL97 JL98 JL99 CI220 CI221 CI222 CI223 BR189 BR190 BR191 BR192 MM859 MM860 IT216 IT217'.split()
+
+
+def known():
+    try:  # 近三週飛過的台日航班
+        t = open(os.path.join(ROOT, 'tracks', 'flights.js'), encoding='utf-8').read()
+        return set(CORE) | set(re.findall(r'^\["([A-Z0-9]{2}\d+)"', t, re.M))
+    except OSError:
+        return set(CORE)
+
+
+KNOWN = known()
+
+
+def want(c):
+    m = re.match(r'([A-Z]{3})0*(\d+)\s*$', c or '')
+    return bool(m) and PRE.get(m[1], '?') + m[2] in KNOWN
+
+
 lock, cache = threading.Lock(), {'t': 0, 'body': b''}
 
 
@@ -24,7 +44,7 @@ def live():
             for p in POINTS:
                 try:
                     for x in query(p):
-                        if WANT.match(x.get('flight') or '') and x.get('lat') is not None:
+                        if want(x.get('flight')) and x.get('lat') is not None:
                             age = x.get('seen_pos', 0)
                             if x['hex'] not in out or age < out[x['hex']]['age']:
                                 out[x['hex']] = {'h': x['hex'], 'f': x['flight'].strip(), 'r': x.get('r', ''), 't': x.get('t', ''), 'lat': x['lat'], 'lon': x['lon'],

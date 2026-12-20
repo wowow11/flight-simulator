@@ -63,7 +63,7 @@ try {
 
   Write-Host '[3/5] 建立轉接站…'
   Write-Host '      會在你的 Cloudflare 帳號建立（或更新）一個叫 flight-live 的 Worker。使用免費方案，不需要信用卡。'
-  Write-Host '      知道網址的人都能查詢這 20 個航班的公開資料。'
+  Write-Host '      知道網址的人都能查詢台日航班的公開資料。'
   if ((Read-Host '      要繼續嗎？(Y/N)') -notmatch '^[Yy]') { throw '已取消，沒有建立任何東西。' }
   Write-Host '      如果問「register a workers.dev subdomain」，先按 Y；下一題再輸入英文名稱（只輸入名稱，不要加 y 或空格）。' -ForegroundColor Yellow
   # 航跡儲存空間（KV）：已經有就沿用

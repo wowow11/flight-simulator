@@ -87,12 +87,31 @@ try {
   if ((Gh api "repos/$repo/pages").ok) { Api PUT "repos/$repo/pages" @{ build_type = 'workflow' } | Out-Null }
   else { Api POST "repos/$repo/pages" @{ build_type = 'workflow' } | Out-Null }
 
-  $keep = (Gh api "repos/$repo/contents/tracks/index.js").ok
+  # 網站上已有的航跡日期：這個資料夾有的用新檔，其餘保留網站上的
+  $remoteIx = Gh api "repos/$repo/contents/tracks/index.js" -H 'Accept: application/vnd.github.raw'
+  $keep = $remoteIx.ok
+  $newer = $false; $redo = $false; $merged = $null
+  if ($keep) {
+    $days = @{}
+    $newer = (Gh api "repos/$repo/contents/tracks/flights.js").ok
+    $localTxt = [IO.File]::ReadAllText((Join-Path $root 'tracks/index.js'))
+    $pat = '"(\d{4}-\d\d-\d\d)"\s*:\s*"([^"]+)"'
+    $local = @{}; foreach ($m in [regex]::Matches($localTxt, $pat)) { $local[$m.Groups[1].Value] = $m.Groups[2].Value }
+    $last = ($local.Keys | Sort-Object | Select-Object -Last 1)
+    foreach ($m in [regex]::Matches($remoteIx.text, $pat)) {
+      $d = $m.Groups[1].Value
+      # 舊版網站的航跡只有 20 班；比這個資料夾新的日期交給自動更新重抓完整的
+      if (-not $newer -and $d -gt $last) { $redo = $true; continue }
+      $days[$d] = $m.Groups[2].Value
+    }
+    foreach ($d in $local.Keys) { $days[$d] = $local[$d] }
+    $merged = "// 日期（台灣時間）→ 檔名`nwindow.TRK={};window.DAYS={`n" + ((@($days.Keys | Sort-Object) | ForEach-Object { "`"$_`":`"$($days[$_])`"" }) -join ",`n") + "};`n"
+  }
   $blank = [IO.File]::ReadAllText((Join-Path $root 'live-url.js')) -notmatch "LIVE_URL='https"
   $keepUrl = $blank -and (Gh api "repos/$repo/contents/live-url.js").ok
   $files = @(Get-ChildItem $root -Recurse -File -Force | ForEach-Object {
       [pscustomobject]@{ full = $_.FullName; path = $_.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/') } } |
-    Where-Object { $_.path -notmatch '__pycache__|^\.git/|^site\.yml\.txt$' -and -not ($keep -and $_.path -like 'tracks/*') -and -not ($keepUrl -and $_.path -eq 'live-url.js') })
+    Where-Object { $_.path -notmatch '__pycache__|^\.git/|^site\.yml\.txt$' -and -not ($newer -and $_.path -match '^tracks/(history|flights)\.js$') -and -not ($keepUrl -and $_.path -eq 'live-url.js') })
   if ($keep) { Write-Host '      保留網站上已累積的航跡' }
   Write-Host "[4/5] 上傳 $($files.Count) 個檔案…"
   $head = (Api GET "repos/$repo/git/ref/heads/main").object.sha
@@ -100,7 +119,9 @@ try {
   $tree = @(); $i = 0
   foreach ($f in $files) {
     $i++; Write-Host ("`r      {0}/{1}  " -f $i, $files.Count) -NoNewline
-    $b = Api POST "repos/$repo/git/blobs" @{ content = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.full)); encoding = 'base64' }
+    $bytes = [IO.File]::ReadAllBytes($f.full)
+    if ($merged -and $f.path -eq 'tracks/index.js') { $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($merged) }
+    $b = Api POST "repos/$repo/git/blobs" @{ content = [Convert]::ToBase64String($bytes); encoding = 'base64' }
     $tree += @{ path = $f.path; mode = '100644'; type = 'blob'; sha = $b.sha }
   }
   Write-Host ''
@@ -127,6 +148,7 @@ try {
   }
   Write-Host ''
   if ($run -and $run.status -eq 'completed' -and $run.conclusion -eq 'success') {
+    if ($redo -or $newer) { Gh api -X POST "repos/$repo/actions/workflows/site.yml/dispatches" -f ref=main | Out-Null }
     Write-Host ''
     Write-Host "  完成！網址：$url" -ForegroundColor Green
     Write-Host '  用手機打開這個網址，再選「加入主畫面」就能像 App 一樣使用。'

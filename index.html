@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>台日航班模擬器</title>
 <meta name="claude:search" content="台北與東京羽田之間的航班模擬器，類似航班雷達。飛機依班表時刻或 ADS-B 實際航跡在地圖上飛行，有 3D 立體地圖與飛機模型，底圖可選地形或衛星影像，可切換 2D、跟隨飛機；開啟時停在目前時間，可拖曳時間條、調整日期與倍速，點選飛機看機型、高度、速度，並依航空公司或機型篩選。畫面是藍綠色海面與依高度上色、有山脈起伏的地形圖，下方是航班時刻表。Flight simulator map, flight tracker, timetable.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#14708a">
@@ -38,12 +38,29 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 #fol{width:100%;height:44px;margin-top:10px;border:1px solid #c2185b;border-radius:6px;background:none;color:#c2185b;font-weight:700}#fol[aria-pressed=true]{background:#c2185b;color:#fff}
 #card [aria-pressed=false]{opacity:1}
 #card small{font-size:13px;color:#50666e;display:block;margin-top:8px}
-@media(max-width:900px){#card{position:static;width:auto;max-height:none;border-radius:0;border-bottom:1px solid #d5dcdc}#card svg{height:72px}#map{height:56vh;min-height:360px}#zoom{top:auto;bottom:14px}}
+#mn{display:none}
+#hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:#06222cd9;border-radius:8px;padding:8px 10px 8px 18px;white-space:nowrap}#hud[hidden]{display:none}
+#hud div{text-align:center}#hud small{display:block;font-size:13px;color:#b9d3d9;line-height:1.2}#hud b{font-size:20px;line-height:1.2}#hud button{height:44px;padding:0 14px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700}
+.ck #card{display:none}.ck #ttl h1,.ck #sub{display:none}.ck #clk{font-size:28px}
+#grab{display:none}
+@media(max-width:900px){
+html,body{height:100%;overflow:hidden}
+#map{position:fixed;inset:0;height:auto}
+#ttl{left:12px;top:calc(10px + env(safe-area-inset-top));right:76px}#ttl h1{font-size:15px;font-weight:500}#clk{font-size:36px}#sub{font-size:14px;line-height:1.35}
+#zoom{right:10px;top:calc(10px + env(safe-area-inset-top))}#mn{display:block}#zoom:not(.op) button:not(#mn):not(#zf){display:none}
+#att{bottom:auto;top:calc(var(--vis,60vh) - 24px);left:10px;max-width:calc(100% - 20px);font-size:13px}#sub{max-width:210px}
+#hud{bottom:auto;top:calc(var(--vis,60vh) - 78px);gap:12px;padding:6px 6px 6px 12px}#hud b{font-size:17px}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:calc(100% - 64px);transform:translateY(var(--ty,50%));transition:transform .25s;background:var(--bg);border-radius:14px 14px 0 0;box-shadow:0 -2px 14px #0005;display:flex;flex-direction:column}
+#sheet.dg{transition:none}#shin{overflow-y:auto;flex:1;overscroll-behavior:contain;padding-bottom:calc(var(--ty,0px) + 12px)}
+#grab{display:block;border:0;background:none;width:100%;padding:8px 16px 6px;text-align:start;touch-action:none;flex:none}#grab::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--dim);margin:0 auto 6px}
+#gs{display:flex;gap:10px;align-items:baseline;min-height:24px;white-space:nowrap;overflow:hidden}#gs b{font-size:18px}#gs span{overflow:hidden;text-overflow:ellipsis}#gs em{font-style:normal;color:var(--mag);font-weight:700;margin-inline-start:auto;flex:none}
+#card{position:static;width:auto;max-height:none;border-radius:0;border-bottom:1px solid #d5dcdc}#card svg{height:72px}}
 </style>
 <section id="map" aria-label="航班地圖"><canvas id="gl" hidden aria-hidden="true"></canvas><canvas id="cv" role="img" aria-label="台灣與日本地圖，飛機依班表移動"></canvas>
 <div id="ttl"><h1>台日航班模擬器</h1><div id="clk">--:--</div><div id="sub"></div></div>
-<div id="zoom"><button id="dim" style="font-size:16px" aria-label="切換 2D 或 3D">3D</button><button id="sat" class="tg" style="font-size:14px" aria-pressed="false" title="切換地形圖或衛星影像">衛星</button><button id="rot" class="tg" style="font-size:14px" aria-pressed="false" title="開啟後，拖曳會旋轉視角">旋轉</button><button id="zi" aria-label="放大">+</button><button id="zo" aria-label="縮小">−</button><button id="zf" aria-label="回到全覽" title="回到全覽">⌂</button></div>
-<small id="att" hidden>影像：NASA Blue Marble；機場周邊 <a href="https://s2maps.eu">Sentinel-2 cloudless</a>, EOX</small></section>
+<div id="zoom"><button id="mn" aria-label="地圖選項" aria-expanded="false" style="font-size:15px">圖層</button><button id="dim" style="font-size:16px" aria-label="切換 2D 或 3D">3D</button><button id="sat" class="tg" style="font-size:14px" aria-pressed="false" title="切換地形圖或衛星影像">衛星</button><button id="rot" class="tg" style="font-size:14px" aria-pressed="false" title="開啟後，拖曳會旋轉視角">旋轉</button><button id="zi" aria-label="放大">+</button><button id="zo" aria-label="縮小">−</button><button id="zf" aria-label="回到全覽" title="回到全覽">⌂</button></div>
+<small id="att" hidden>影像：NASA Blue Marble；機場周邊 <a href="https://s2maps.eu">Sentinel-2 cloudless</a>, EOX</small><div id="hud" hidden><div><small>高度</small><b id="h1"></b></div><div><small>地速</small><b id="h2"></b></div><div><small>航向</small><b id="h3"></b></div><button id="hx">離開駕駛艙</button></div></section>
+<div id="sheet"><button id="grab" aria-label="展開或收合面板"><div id="gs"></div></button><div id="shin">
 <style>
 #att{position:absolute;left:8px;bottom:6px;font-size:13px;color:#fff;text-shadow:0 0 4px #000;max-width:calc(100% - 84px)}#att a{color:inherit}
 #tl{padding-block:12px 4px}
@@ -53,6 +70,25 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 #nw{position:absolute;top:-34px;height:34px;width:2px;background:var(--ink);pointer-events:none}
 @media(max-width:640px){#tk span:nth-child(even){display:none}}
 </style>
+<style>
+#fx{display:flex;flex-wrap:wrap;gap:10px;padding-top:12px;position:relative}
+#fx input,#fx select{height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}#q{flex:1 1 200px;font-size:16px!important}#rt{flex:0 1 auto;max-width:100%}
+#qr{position:absolute;z-index:5;top:100%;left:16px;right:16px;max-width:640px;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #0004;max-height:min(380px,50vh);overflow-y:auto}#qr[hidden]{display:none}
+#qr button{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:10px;width:100%;min-height:46px;align-items:center;border:0;border-bottom:1px solid var(--line);background:none;padding:6px 12px;text-align:start}#qr button:hover{background:var(--sel)}#qr b{font-weight:700}#qr small{font-size:13px;color:var(--dim)}#qr p{padding:12px;color:var(--dim)}
+#pins{display:flex;gap:8px;overflow-x:auto;padding-top:10px}#pins:empty{display:none}
+#pins button{flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 12px;text-align:start;line-height:1.35;min-width:150px}#pins button[aria-current=true]{background:var(--sel)}#pins small{display:block;font-size:13px;color:var(--dim)}
+.late{color:var(--mag);font-weight:700}
+#card .bt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}#card .bt button,#fol{flex:1 1 auto;height:44px;margin:0;padding:0 10px;border:1px solid #c2185b;border-radius:6px;background:none;color:#c2185b;font-weight:700;width:auto;white-space:nowrap}#card .bt button.s{border-color:#b9c6c9;color:#10272f;font-weight:500}
+#card h3{font-size:15px;margin:14px 0 4px;line-height:1.3}#card .lk{border:0;background:none;color:#c2185b;font-weight:700;text-decoration:underline;padding:0;min-height:30px}
+#star{color:#c2185b!important;margin:-10px 0 -10px auto!important}
+.sb{display:flex;align-items:center;gap:2px;height:56px;margin:4px 0 2px;border-bottom:1px solid #d5dcdc}.sb i{flex:1;align-self:end;background:#8fb3bd;min-height:2px;border-radius:2px 2px 0 0}.sb i.l{background:#c2185b}.sb i.n{background:none;border-bottom:2px dotted #b9c6c9;border-radius:0}
+.leg{display:grid;grid-template-columns:44px 60px 1fr;gap:2px 8px;font-size:14px;padding:5px 0;border-bottom:1px solid #e6ebeb;line-height:1.35}.leg em{grid-column:2/-1;font-style:normal;color:#50666e;font-size:13px}.leg em.w{color:#c2185b;font-weight:500}
+#ot{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}#ot select{height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#otb{width:100%;border-collapse:collapse}#otb th{font-size:13px;color:var(--dim);font-weight:500;text-align:end;padding:6px 8px;border-bottom:2px solid var(--ink)}#otb td{padding:8px;border-bottom:1px solid var(--line);text-align:end}#otb th:first-child,#otb td:first-child{text-align:start;font-weight:700}#otb td:not(:first-child),#otb th{white-space:nowrap}#otb button{border:0;background:none;font-weight:700;text-decoration:underline;padding:8px 0}
+#otn{font-size:14px;color:var(--dim);max-width:860px;margin-top:8px}
+</style>
+<div class="in" id="fx"><input id="q" type="search" placeholder="搜尋航班、機號、城市或航空" aria-label="搜尋航班、機號、城市或航空" autocomplete="off"><select id="rt" aria-label="顯示範圍"></select><div id="qr" hidden></div></div>
+<div class="in" id="pins"></div>
 <div class="in" id="tl"><input id="t" type="range" min="0" max="1440" step="1" aria-label="時間條（台灣時間）"><div id="tk"></div></div>
 <div id="slot"></div>
 
@@ -64,7 +100,7 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 #lvf{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:14px}#lvf[hidden]{display:none}#lvf input{flex:1 1 260px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}#lvf button{height:44px;padding:0 16px;border:0;border-radius:6px;background:var(--mag);color:light-dark(#fff,#23000f);font-weight:700}#lvf p{flex-basis:100%;font-size:14px;color:var(--dim)}#ctl :disabled,#t:disabled{opacity:.45;cursor:not-allowed}
 #warn{padding-bottom:12px;color:var(--mag);font-weight:500}
 </style>
-<div class="in"><div id="ctl"><select id="mode" aria-label="資料來源"><option value="0">依班表</option><option value="1">歷史航跡（ADS-B）</option></select><button id="play">播放</button><select id="spd" aria-label="模擬速度"><option value="1">1 倍（實時）</option><option value="60">60 倍</option><option value="180">180 倍</option><option value="600">600 倍</option><option value="1800">1800 倍</option></select><input id="date" type="date" min="2026-12-20" max="2027-06-25" aria-label="日期"><button id="now">目前時間</button><select id="go" aria-label="拉近到機場"><option value="">拉近機場…</option><option value="TSA">台北松山</option><option value="TPE">桃園</option><option value="HND">東京羽田</option><option value="*">回到全覽</option></select></div><p id="warn" hidden></p><form id="lvf" hidden><label for="lvu">即時資料轉接站網址</label><input id="lvu" type="url" placeholder="https://….workers.dev" autocomplete="off"><button>連線</button><p>設定方法在資料夾的 README.md「即時位置」。網址只存在這個瀏覽器。</p></form></div>
+<div class="in"><div id="ctl"><select id="mode" aria-label="資料來源"><option value="0">依班表</option><option value="1">歷史航跡（ADS-B）</option></select><button id="play">播放</button><select id="spd" aria-label="模擬速度"><option value="1">1 倍（實時）</option><option value="10">10 倍</option><option value="60">60 倍</option><option value="180">180 倍</option><option value="600">600 倍</option><option value="1800">1800 倍</option></select><input id="date" type="date" min="2026-12-20" max="2027-06-25" aria-label="日期"><button id="now">目前時間</button><select id="go" aria-label="拉近到機場"><option value="">拉近機場…</option></select></div><p id="warn" hidden></p><form id="lvf" hidden><label for="lvu">即時資料轉接站網址</label><input id="lvu" type="url" placeholder="https://….workers.dev" autocomplete="off"><button>連線</button><p>設定方法在資料夾的 README.md「即時位置」。網址只存在這個瀏覽器。</p></form></div>
 
 <style>
 #types{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:12px}
@@ -77,7 +113,7 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 @media(max-width:760px){#types{grid-template-columns:repeat(3,minmax(0,1fr))}#types svg{height:84px}}
 #bk label{position:relative;cursor:pointer}#bk input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}#bk label:focus-within{outline:3px solid var(--mag)}#bk p{font-size:14px;color:var(--dim);margin-top:6px;max-width:860px;overflow-wrap:anywhere}#bk #bm{color:var(--mag);font-weight:500}
 #bd{border-top:2px solid var(--ink);margin-bottom:28px}
-.r{display:grid;grid-template-columns:96px 88px 190px minmax(0,1fr) 92px;gap:12px;align-items:center;width:100%;min-height:46px;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:none;text-align:start}
+.r{display:grid;grid-template-columns:96px 88px 215px minmax(0,1fr) 92px;gap:12px;align-items:center;width:100%;min-height:46px;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:none;text-align:start}
 .r[aria-current=true]{background:var(--sel)}
 .no{display:flex;align-items:center;gap:8px;font-weight:700}
 .bar{position:relative;height:14px;background:var(--line);border-radius:3px}
@@ -91,20 +127,24 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 <div id="air"></div>
 <div id="bk"><label class="chip">一次加入多張 logo 或照片<input type="file" id="many" accept="image/*" multiple></label><p>logo 檔名：NH（全日空）、JL（日航）、CI（華航）、BR（長榮）、MM（樂桃）、IT（虎航），例如 NH.png。照片再加上機型代碼：788、789、781（787-10）、333、320、32N，例如 NH-788.jpg。圖片只存在你的瀏覽器。</p><p id="bm" role="status"></p></div>
 <h2 style="margin:18px 0 10px">當日航班</h2><div id="bd"></div>
+<h2 style="margin:28px 0 0">台北⇄羽田 準點比較</h2><div id="ot"><select id="or" aria-label="航線"><option value="TSAHND">松山 → 羽田</option><option value="HNDTSA">羽田 → 松山</option><option value="TPEHND">桃園 → 羽田</option><option value="HNDTPE">羽田 → 桃園</option></select><select id="op" aria-label="期間"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="999">全部紀錄</option></select></div><table id="otb"></table><p id="otn"></p>
 <div id="src"><p>時刻皆為各機場當地時間；時間軸與橫條為台灣時間。「推估」代表查不到 2027 年夏季班表，沿用過去夏季的時刻（多數為 2026 年，BR190 為 2025 年、IT217 為 2024 年）。</p>
 <p>3D 操作：拖曳可移動地圖，滾輪或雙指可縮放。按「旋轉」後，拖曳會改為旋轉視角；電腦也可以直接用右鍵拖曳旋轉。跟隨飛機時，拖曳是繞著飛機旋轉。為了看得清楚，飛機大小、飛行高度與山脈起伏都經過放大，其中山脈與飛行高度用同一比例。網格取的是平均高度，所以尖峰會比實際矮，例如富士山。</p>
 <p>「依班表」的位置、高度與速度是依起降時間算出的模擬值，不是即時雷達資料；航路以大圓航線簡化，不反映換機、延誤與取消。「歷史航跡」是 ADS-B 紀錄，時間為訊號開始與結束的時間，海上長段無訊號處為推算；松山機場地面收不到訊號，跑道兩端為推算。</p>
 <p>航跡與即時位置來源：<a href="https://www.adsb.lol">adsb.lol</a> 與其貢獻者，<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>，經挑選與簡化。</p>
 <p>航空公司標籤是模擬器自製的色塊，不是官方商標。自行加入的 logo 與照片只存在你的瀏覽器，不會上傳，換裝置需要重新加入。</p>
-<p>班表來源：<a href="https://www.pttweb.cc/bbs/Japan_Travel/M.1792754967.A.B25">PTT 整理的 ANA 時刻</a>、<a href="https://info.flightmapper.net/route/JAL_JL_HND_TSA">FlightMapper</a>、<a href="https://tokyo.letsgojp.com/archives/765208/">樂吃購！日本</a>。海岸線：Natural Earth。地形：ITU-R P.1511 全球高程資料（約 9 公里網格）。衛星影像：NASA Blue Marble，為無雲合成影像，不是即時畫面，亮度經過調整。機場周邊影像：<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a>（Contains modified Copernicus Sentinel data 2016 &amp; 2017），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，經裁切、調整亮度與淡化邊緣。</p></div></main>
+<p>「全部台日航班」的其他航班沒有收錄官方班表，時刻是由近三週實際紀錄推得的平常時間，航班與機型可能變動。</p><p>班表來源：<a href="https://www.pttweb.cc/bbs/Japan_Travel/M.1792754967.A.B25">PTT 整理的 ANA 時刻</a>、<a href="https://info.flightmapper.net/route/JAL_JL_HND_TSA">FlightMapper</a>、<a href="https://tokyo.letsgojp.com/archives/765208/">樂吃購！日本</a>。海岸線：Natural Earth。地形：ITU-R P.1511 全球高程資料（約 9 公里網格）。衛星影像：NASA Blue Marble，為無雲合成影像，不是即時畫面，亮度經過調整。機場周邊影像：<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a>（Contains modified Copernicus Sentinel data 2016 &amp; 2017），<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，經裁切、調整亮度與淡化邊緣。</p></div></main></div></div>
 
-<script src="live-url.js"></script><script src="config.js"></script><script src="land.js"></script><script src="dem.js"></script><script src="tracks/index.js"></script>
+<script src="live-url.js"></script><script src="config.js"></script><script src="land.js"></script><script src="dem.js"></script><script src="tracks/index.js"></script><script src="tracks/flights.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
 // 機場 [經度,緯度,名稱,與UTC時差]
-const AP={TSA:[121.552,25.07,'台北松山',8],TPE:[121.233,25.08,'桃園',8],HND:[139.781,35.549,'東京羽田',9]};
-const AL={NH:['全日空','#1f5fc4'],JL:['日本航空','#d0152f'],CI:['中華航空','#a44fa0'],BR:['長榮航空','#0a8a52'],MM:['樂桃航空','#e0329b'],IT:['台灣虎航','#f08019']};
+const AP={TSA:[121.552,25.07,'台北松山',8],TPE:[121.233,25.08,'桃園',8],HND:[139.781,35.549,'東京羽田',9],
+ KHH:[120.35,22.577,'高雄',8],RMQ:[120.621,24.265,'台中',8],TNN:[120.206,22.95,'台南',8],HUN:[121.618,24.023,'花蓮',8],
+ NRT:[140.386,35.765,'東京成田',9],KIX:[135.244,34.427,'大阪關西',9],UKB:[135.224,34.633,'神戶',9],NGO:[136.805,34.858,'名古屋',9],FUK:[130.451,33.585,'福岡',9],OKA:[127.646,26.196,'沖繩那霸',9],CTS:[141.692,42.775,'札幌新千歲',9],SDJ:[140.917,38.14,'仙台',9],HIJ:[132.919,34.436,'廣島',9],OKJ:[133.855,34.757,'岡山',9],KMJ:[130.855,32.837,'熊本',9],KOJ:[130.719,31.803,'鹿兒島',9],KMI:[131.449,31.877,'宮崎',9],TAK:[134.016,34.214,'高松',9],MYJ:[132.7,33.827,'松山(愛媛)',9],KCZ:[133.669,33.546,'高知',9],HKD:[140.822,41.77,'函館',9],AKJ:[142.447,43.671,'旭川',9],KMQ:[136.407,36.395,'小松',9],TOY:[137.188,36.648,'富山',9],KIJ:[139.121,37.956,'新潟',9],AOJ:[140.691,40.735,'青森',9],HNA:[141.135,39.429,'花卷',9],AXT:[140.219,39.616,'秋田',9],GAJ:[140.371,38.412,'山形',9],FSZ:[138.189,34.796,'靜岡',9],IBR:[140.415,36.181,'茨城',9],ISG:[124.245,24.396,'石垣島',9],SHI:[125.145,24.827,'下地島',9],KKJ:[131.035,33.846,'北九州',9],OIT:[131.737,33.479,'大分',9],NGS:[129.914,32.917,'長崎',9],HSG:[130.302,33.15,'佐賀',9],YGJ:[133.236,35.492,'米子',9],TKS:[134.607,34.133,'德島',9]};
+const TWA=['TPE','TSA','KHH','RMQ','TNN','HUN'];
+const AL={NH:['全日空','#1f5fc4'],JL:['日本航空','#d0152f'],CI:['中華航空','#a44fa0'],BR:['長榮航空','#0a8a52'],MM:['樂桃航空','#e0329b'],IT:['台灣虎航','#f08019'],JX:['星宇航空','#a8752a'],GK:['捷星日本','#e2572b'],CX:['國泰航空','#14706c'],TR:['酷航','#c99a00'],D7:['亞航X','#b3262e'],AK:['亞洲航空','#d9363e'],FD:['泰亞航','#c2413b'],VZ:['泰越捷','#c9302c'],SL:['泰獅航','#8c2f39'],NU:['日本越洋','#b8433f'],B7:['立榮航空','#2f7d4f'],AE:['華信航空','#7b5aa6']};
 // 機型：L 機長 m、S 翼展 m、w 機身寬 m、sw 後掠角、e 引擎直徑 m、rake 斜削翼尖、fl 巡航高度層 [往東,往西]
 const TY={
  '788':{n:'787-8',m:'波音',L:56.7,S:60.1,w:5.8,sw:32,e:3.5,rake:1,fl:[390,400]},
@@ -113,11 +153,12 @@ const TY={
  '333':{n:'A330-300',m:'空中巴士',L:63.7,S:60.3,w:5.6,sw:30,e:3.1,rake:0,fl:[370,360]},
  '320':{n:'A320',m:'空中巴士',L:37.6,S:35.8,w:4,sw:25,e:2.1,rake:0,fl:[350,360]},
  '32N':{n:'A320neo',m:'空中巴士',L:37.6,S:35.8,w:4,sw:25,e:2.6,rake:0,fl:[350,340]},
- // 以下只會在實際航跡出現（臨時換機）
+ // 以下多用於其他台日航線
  '321':{n:'A321',m:'空中巴士',L:44.5,S:35.8,w:4,sw:25,e:2.1,rake:0},'21N':{n:'A321neo',m:'空中巴士',L:44.5,S:35.8,w:4,sw:25,e:2.6,rake:0},
  '359':{n:'A350-900',m:'空中巴士',L:66.8,S:64.8,w:6,sw:32,e:3.6,rake:1},'35K':{n:'A350-1000',m:'空中巴士',L:73.8,S:64.8,w:6,sw:32,e:3.7,rake:1},'339':{n:'A330-900',m:'空中巴士',L:63.7,S:64,w:5.6,sw:30,e:3.4,rake:1},
  '77W':{n:'777-300ER',m:'波音',L:73.9,S:64.8,w:6.2,sw:32,e:3.9,rake:1},'772':{n:'777-200',m:'波音',L:63.7,S:60.9,w:6.2,sw:32,e:3.5,rake:0},'763':{n:'767-300ER',m:'波音',L:54.9,S:47.6,w:5,sw:31,e:2.9,rake:0},'738':{n:'737-800',m:'波音',L:39.5,S:35.8,w:3.8,sw:25,e:2,rake:0}};
 // 沒收錄的機型以 787-8 的外形代替，名稱照紀錄顯示
+TY['?']={...TY['789'],n:'機型不明',m:'紀錄沒有機型，外形僅供示意'};TY['773']={...TY['77W'],n:'777-300'};TY['739']={...TY['738'],n:'737-900ER',L:42.1};TY['332']??={...TY['333'],n:'A330-200',L:58.8};TY['38M']??={...TY['738'],n:'737 MAX 8',L:39.5};
 const tyOf=k=>TY[k]?k:(TY[k]={...TY['788'],n:k,m:'機型'},SH[k]=mkSH(k),k);
 // 班表：[航班,起,迄, 冬[起飛,抵達,機型], 夏[起飛,抵達,機型], 夏季是否推估]；皆為每日
 const FL=[
@@ -141,6 +182,10 @@ const FL=[
 ['MM860','TPE','HND',['20:55','00:50','32N'],['20:25','00:45','32N'],1],
 ['IT216','TPE','HND',['00:10','04:00','320'],['00:10','04:25','320'],1],
 ['IT217','HND','TPE',['05:00','07:55','320'],['05:25','08:00','320'],1]];
+// 其餘台日航班：由近三週的實際紀錄推得平常時刻（est=2），並記錄飛哪幾天
+const CORE=new Set(FL.map(f=>f[0])),r5=m=>Math.round(m/5)*5,t5=(m,z)=>{m=((r5(m)+(AP[z][3]-8)*60)%1440+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+for(const[no,a,b,ty,off,on,dow]of window.FLT||[]){if(CORE.has(no)||!AP[a]||!AP[b]||!AL[no.slice(0,2)])continue;const x=[t5(off-(a==='HND'||a==='NRT'?20:12),a),t5(on+8,b),ty];FL.push([no,a,b,x,x,2,dow])}
+const FI=new Map(FL.map(f=>[f[0],f])),isCore=f=>f.b==='HND'&&(f.a==='TSA'||f.a==='TPE')||f.a==='HND'&&(f.b==='TSA'||f.b==='TPE');
 const MIN='2026-12-20',MAX='2027-06-25',D0='2027-03-28',D1='2027-04-04';
 const pad=n=>String(n).padStart(2,'0'),hm=m=>pad(Math.floor(m/60)%24)+':'+pad(Math.floor(m)%60),mins=s=>+s.slice(0,2)*60+ +s.slice(3);
 const addDay=(d,n)=>new Date(Date.parse(d+'T00:00Z')+n*864e5).toISOString().slice(0,10);
@@ -148,8 +193,10 @@ const twNow=()=>{const s=new Date(Date.now()+288e5).toISOString();return[s.slice
 const clampD=d=>d<MIN?MIN:d>MAX?MAX:d;
 
 // ---- 狀態 ----
-const S={d:clampD(twNow()[0]),t:595,play:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:1,live:true,v3:true,rot:false,sat:false,real:false,lv:false,fol:false,sel:'',ha:[],ht:[]};
+const S={d:clampD(twNow()[0]),t:595,play:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:1,live:true,v3:true,rot:false,rt:'core',cock:false,sat:false,real:false,lv:false,fol:false,sel:'',ha:[],ht:[]};
 let F=[];
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const PIN=new Set(LS.get('pins',[]));
 
 // ---- 航班計算 ----
 const R=Math.PI/180;
@@ -158,26 +205,33 @@ function path(a,b){const A=vec(AP[a]),B=vec(AP[b]),w=Math.acos(A[0]*B[0]+A[1]*B[
  return{km:w*6371,at(f){const p=Math.sin((1-f)*w)/Math.sin(w),q=Math.sin(f*w)/Math.sin(w),v=[0,1,2].map(i=>p*A[i]+q*B[i]);
   const o=.45*Math.sin(Math.PI*f)*(AP[a][0]<AP[b][0]?1:-1); // 往返分開，避免重疊
   return[Math.atan2(v[1],v[0])/R+o*.5,Math.asin(v[2])/R-o*.85]}}}
-const PA={};for(const f of FL)PA[f[1]+f[2]]??=path(f[1],f[2]);
+const PA={},pa=(a,b)=>PA[a+b]??=path(a,b);
 // 實際航跡：u 為整段時間的比例，位置直接由紀錄內插
 const DL=Object.keys(window.DAYS||{}).sort(),trk=()=>(window.TRK||{})[S.d]||{};
 let waitDay='';
 // 選到某一天才載入那天的檔案
 function loadDay(d){if(TRK[d]||waitDay===d)return;waitDay=d;const e=document.createElement('script');e.src=`tracks/${DAYS[d]}.js`;e.onload=e.onerror=()=>{waitDay='';if(!TRK[d])TRK[d]={fail:1};if(S.real&&S.d===d)setDay(d,true)};document.head.append(e)}
 const near=d=>DL.includes(d)?d:DL.filter(x=>x<=d).pop()||DL[0];
-function real(no){const k=trk()[no],p=k.p,t0=p[0][0],t1=p[p.length-1][0],T=t1-t0,sc=FL.find(f=>f[0]===no),sch=S.d>='2026-10-25'&&S.d<D0?sc[3]:S.d<'2026-10-25'&&/^(BR190|IT217)$/.test(no)?null:S.d<'2026-10-25'?({NH851:['09:40','12:10'],NH852:['13:35','17:45']}[no]||sc[4]):sc[4];
+const TWIN=['TPETSA','TSATPE','KHHTNN','TNNKHH','KIXUKB','UKBKIX'],tw=(x,y)=>y&&x!==y&&TWIN.includes(x+y)?y:x;
+const schOf=(no,d)=>{const c=FI.get(no);if(!c||c[5]===2)return null;if(d>='2026-10-25')return d<D0?c[3]:c[4];return/^(BR190|IT217)$/.test(no)?null:{NH851:['09:40','12:10'],NH852:['13:35','17:45']}[no]||c[4]};
+// 落地後滑行到停機位的約略時間、起飛前滑行時間（分）
+const TIN={HND:9,NRT:9,TPE:8,TSA:5},TOUT={HND:20,NRT:20},tin=k=>TIN[k]||5,tout=k=>TOUT[k]||12;
+const wrap=x=>((x+720)%1440+1440)%1440-720,twm=(t,z)=>mins(t)-(AP[z][3]-8)*60;
+const late=(no,d,b,on)=>{const c=schOf(no,d);return c?Math.round(wrap(on+tin(b)-twm(c[1],b))):null},lateUp=(no,d,a,off)=>{const c=schOf(no,d);return c?Math.round(wrap(off-tout(a)-twm(c[0],a))):null};
+const dl=x=>x==null?'':x>=1?`晚 ${x} 分`:x<=-1?`早 ${-x} 分`:'準時',dc=x=>x>15?' class="late"':'';
+function real(no){const k0=trk()[no],c0=FI.get(no),k={...k0,a:tw(k0.a,c0?.[1]),b:tw(k0.b,c0?.[2])},p=k.p,t0=p[0][0],t1=p[p.length-1][0],T=t1-t0,sc=FI.get(no),sch=schOf(no,S.d);
  const seg=t=>{let a=0,b=p.length-2;while(a<b){const m=(a+b+1)>>1;if(p[m][0]<=t)a=m;else b=m-1}return a};
  const g=t=>{t=Math.min(t1,Math.max(t0,t));const i=seg(t),A=p[i],B=p[i+1],u=(t-A[0])/((B[0]-A[0])||1),L=j=>A[j]+(B[j]-A[j])*u;return{i,o:L(1),a:L(2),alt:L(3),gs:L(4),gnd:A[5]&&B[5],gap:B[0]-A[0]>5}};
  const at=u=>{const q=g(t0+u*T);return[q.o,q.a]};
  const loc=(m,z)=>hm((m+(AP[z][3]-8)*60+1440)%1440),up=p.find(q=>!q[5])[0];let dn=t1;for(let i=p.length-1;i>0;i--)if(!p[i][5]){dn=p[i][0];break}
- return{no,al:no.slice(0,2),a:k.a,b:k.b,dp:loc(t0,k.a),ar:loc(t1,k.b),ty:k.ty==='?'?sc[3][2]:tyOf(k.ty),t0,t1,up,dn,est:false,east:k.a!=='HND',reg:k.reg,day:S.d.slice(5).replace('-','/'),sch:sch?sch[0]+' → '+sch[1]:'',p:{at},
+ return{no,al:no.slice(0,2),a:k.a,b:k.b,dp:loc(t0,k.a),ar:loc(t1,k.b),ty:k.ty==='?'?(sc?tyOf(sc[3][2]):'?'):tyOf(k.ty),t0,t1,up,dn,est:false,east:AP[k.a][0]<AP[k.b][0],reg:k.reg,day:S.d.slice(5).replace('-','/'),sch:sch?sch[0]+' → '+sch[1]:'',p:{at},
   hd(t){for(const w of[.1,.4,1.5,6]){const A=g(t-w),B=g(t+w),x=B.o-A.o,y=my(B.a)-my(A.a);if(Math.hypot(x,y)>.0006)return Math.atan2(x,y)}return 0},
   st(t){const q=g(t),u=(t-t0)/T;if(q.gnd)return{s:t<up?'out':'in',f:u,alt:0};const v=g(t+.7).alt-g(t-.7).alt;if(q.gap||q.gs<220&&q.alt>8000){const A=g(t-2),B=g(t+2),w=Math.min(t1,t+2)-Math.max(t0,t-2);q.gs=Math.hypot((B.o-A.o)*Math.cos(q.a*R),B.a-A.a)*111.2/w*60}return{s:v>450?'up':v<-450?'down':'cr',f:u,alt:Math.round(q.alt/25)*25,gs:q.gs,gap:q.gap}},
   pts(t){const o=[];for(let i=0;i<p.length&&p[i][0]<=t;i++)o.push([p[i][1],p[i][2],p[i][3]]);if(t>t0&&t<t1){const q=g(t);o.push([q.o,q.a,q.alt])}return o},all:p}}
 // ---- 即時位置 ----
-const LV={on:!!window.SIM,url:window.SIM?.live||'',fl:{},ok:0,err:'',timer:0},PRE={ANA:'NH',JAL:'JL',CAL:'CI',EVA:'BR',APJ:'MM',TTW:'IT'};
+const LV={on:!!window.SIM,url:window.SIM?.live||'',fl:{},ok:0,err:'',timer:0},PRE={ANA:'NH',JAL:'JL',CAL:'CI',EVA:'BR',APJ:'MM',TTW:'IT',SJX:'JX',JJP:'GK',JTA:'NU',TGW:'TR',CPA:'CX',AXM:'AK',XAX:'D7',AIQ:'FD',TVJ:'VZ',TLM:'SL',UIA:'B7',MDA:'AE'};
 try{LV.url||=localStorage.getItem('liveUrl')||''}catch{}
-const ICAO={B788:'788',B789:'789',B78X:'781',A333:'333',A320:'320',A20N:'32N',A321:'321',A21N:'21N',A359:'359',A35K:'35K',B77W:'77W',B772:'772',B763:'763',B738:'738',A339:'339'};
+const ICAO={B788:'788',B789:'789',B78X:'781',A333:'333',A320:'320',A20N:'32N',A321:'321',A21N:'21N',A359:'359',A35K:'35K',B77W:'77W',B772:'772',B763:'763',B738:'738',A339:'339',A332:'332',B38M:'38M',B773:'773',B739:'739'};
 const abs=()=>Date.now()/6e4; // 分鐘
 const dkm=(o,a,p,b)=>Math.hypot((o-p)*Math.cos((a+b)/2*R),a-b)*111.2;
 // 由最後一筆訊號推算現在位置：1 分鐘內沿航向，更久則朝目的地前進
@@ -187,26 +241,30 @@ function lpos(L,m){const q=L.p[L.p.length-1],dt=Math.max(0,m-q[0]),km=q[4]*dt/60
 // 有訊號的航班，加上依班表列出的其餘航班（off：目前沒有訊號，不畫在地圖上）
 function liveAll(){const a=liveF();return a.concat(sched().filter(f=>!a.some(x=>x.no===f.no)).map(f=>({...f,off:1}))).sort((x,y)=>x.t0-y.t0)}
 // 向轉接站要這架飛機先前的航跡，補上從起飛開始的部分
-async function backfill(L){if(!L.h||L.bf)return;if(L.bt>3&&L.bt%6){L.bt++;return}L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[g(cloud,'full')]:[];
- const res=await Promise.allSettled(/live\.json$/.test(LV.url)?[g(LV.url,'full'),g(LV.url,'recent'),...q]:[g(LV.url,'full')]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
+const TC={};
+async function cloudTrail(b,h){const c=TC[b];if(!c||Date.now()-c.t>6e4)TC[b]={t:Date.now(),p:fetch(b.replace(/\/+$/,'')+'?trails=1',{signal:AbortSignal.timeout(25000)}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})};
+ const j=await TC[b].p;if(!j.trail)return fetch(`${b.replace(/\/+$/,'')}?trace=${h}&k=full`,{signal:AbortSignal.timeout(25000)}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+ const x=j.trail[h];return{timestamp:0,trace:x&&x.p?x.p.map(q=>[q[0],q[1],q[2],q[3]<0?'ground':q[3],q[4],0,0,0,{flight:x.f}]):[]}}
+async function backfill(L){if(!L.h||L.bf)return;if(L.bt>2&&L.bt%8){L.bt++;return}L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[cloudTrail(cloud,L.h)]:[],own=isCore({a:FI.get(L.no)[1],b:L.b})||L.no===S.sel||PIN.has(L.no);
+ const res=await Promise.allSettled(/live\.json$/.test(LV.url)?own?[g(LV.url,'full'),g(LV.url,'recent'),...q]:q:[cloudTrail(LV.url,L.h)]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
  if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;return}
  pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=0;
  for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null)p[3]=alt;alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}
  // 只留這一趟：從出發機場最後一次離地前開始
- const A=AP[FL.find(f=>f[0]===L.no)[1]];let k=-1;o.forEach((p,i)=>{if(i&&!p[5]&&o[i-1][5]&&dkm(p[1],p[2],A[0],A[1])<15)k=i});if(k>0){L.to=o[k][0];o=o.filter((p,i)=>i>=k-60)}else if(o.length&&o[0][3]<5000&&dkm(o[0][1],o[0][2],A[0],A[1])<40)L.to=o[0][0];
- const last=o.length?o[o.length-1][0]:0;L.p=o.concat(L.p.filter(p=>p[0]>last+.02));L.v=(L.v||0)+1;if(S.lv){F=liveAll();drawCard();board()}}
+ const A=AP[FI.get(L.no)[1]];let k=-1;o.forEach((p,i)=>{if(i&&!p[5]&&o[i-1][5]&&dkm(p[1],p[2],A[0],A[1])<15)k=i});if(k>0){L.to=o[k][0];o=o.filter((p,i)=>i>=k-60)}else if(o.length&&o[0][3]<5000&&dkm(o[0][1],o[0][2],A[0],A[1])<40)L.to=o[0][0];
+ const last=o.length?o[o.length-1][0]:0;L.p=o.concat(L.p.filter(p=>p[0]>last+.02));L.v=(L.v||0)+1;if(S.lv){F=liveAll();FM=new Map(F.map(f=>[f.no,f]));drawCard();board()}}
 const clock=(m,z)=>new Date(m*6e4+AP[z][3]*36e5).toISOString().slice(11,16);
-function estPath(L){const c=FL.find(f=>f[0]===L.no),A=AP[c[1]],q=L.p[0];if(!q||q[5]||dkm(q[1],q[2],A[0],A[1])<25)return[];const P=PA[c[1]+c[2]],n=24,D=AP[c[2]],tot=dkm(A[0],A[1],D[0],D[1]),u=1-Math.min(1,dkm(q[1],q[2],D[0],D[1])/tot),e=P.at(u),o=[];for(let i=0;i<=n;i++){const k=i/n,x=P.at(u*k);o.push([x[0]+(q[1]-e[0])*k,x[1]+(q[2]-e[1])*k,q[3]*Math.min(1,k*u*tot/250)])}return o}
-function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FL.find(f=>f[0]===L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
- return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):L.t?tyOf(L.t):sch[2],reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,east:c[1]!=='HND',t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
+function estPath(L){const c=FI.get(L.no),A=AP[c[1]],q=L.p[0];if(!q||q[5]||dkm(q[1],q[2],A[0],A[1])<25)return[];const P=pa(c[1],c[2]),n=24,D=AP[c[2]],tot=dkm(A[0],A[1],D[0],D[1]),u=1-Math.min(1,dkm(q[1],q[2],D[0],D[1])/tot),e=P.at(u),o=[];for(let i=0;i<=n;i++){const k=i/n,x=P.at(u*k);o.push([x[0]+(q[1]-e[0])*k,x[1]+(q[2]-e[1])*k,q[3]*Math.min(1,k*u*tot/250)])}return o}
+function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FI.get(L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
+ return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):tyOf(sch[2]),reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,hab:c[5]===2,east:AP[c[1]][0]<AP[c[2]][0],t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
   p:{at:()=>lpos(L,abs())},hd:()=>{const q=L.p[L.p.length-1];if(abs()-q[0]<1)return L.trk*R;const[o,a]=lpos(L,abs()),D=AP[L.b];return Math.atan2(D[0]-o,my(D[1])-my(a))},
   st:()=>{const q=L.p[L.p.length-1],age=abs()-q[0],D=AP[c[1]];if(q[5])return{s:dkm(q[1],q[2],D[0],D[1])<15?'out':'in',f:.5,alt:0};return{s:L.vr>400?'up':L.vr<-400?'down':'cr',f:.5,alt:q[3],gs:q[4],gap:age>1.5}},
   pts:()=>{const x=lpos(L,abs()),z=L.p[L.p.length-1];return L.p.map(q=>[q[1],q[2],q[3]]).concat([[x[0],x[1],z[3]]])}}}).sort((x,y)=>x.t0-y.t0)}
-function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*(\d+)\s*$/.exec(x.f||''),no=k&&PRE[k[1]]+k[2],c=FL.find(f=>f[0]===no);if(!c||!isFinite(x.lat)||!isFinite(x.lon))continue;
+function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*(\d+)\s*$/.exec(x.f||''),no=k&&PRE[k[1]]+k[2],c=FI.get(no);if(!c||!isFinite(x.lat)||!isFinite(x.lon))continue;
   const t=m-(x.age||0)/60,g=x.alt==='ground',q=[t,x.lon,x.lat,g?0:Math.max(0,+x.alt||0),(+x.gs||0)*1.852,g?1:0];let L=LV.fl[no];
   // 同一航班但換了飛機，或隔了很久，視為新的一班
   if(!L||L.r!==(x.r||'')||t-L.p[L.p.length-1][0]>180)L=LV.fl[no]={no,h:x.h||'',r:x.r||'',t:x.t||'',b:c[2],p:[],trk:0,vr:0,eo:0,ea:0,ft:m};
-  const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>1500)L.p.splice(1,1);
+  const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>700)L.p.splice(1,1);
   L.ft=m;L.eo=L.ea=0;if(old){const n=lpos(L,m);if(dkm(old[0],old[1],n[0],n[1])<60){L.eo=old[0]-n[0];L.ea=old[1]-n[1]}}}
  try{localStorage.setItem('liveTrail',JSON.stringify(LV.fl))}catch{}}
 function loadTrail(){try{const o=JSON.parse(localStorage.getItem('liveTrail')||'{}'),m=abs();for(const k in o)if(m-o[k].p[o[k].p.length-1][0]<110){LV.fl[k]=o[k];o[k].eo=o[k].ea=o[k].bf=o[k].bt=0}}catch{}}
@@ -215,27 +273,30 @@ const LOCAL='http://localhost:8765/live.json';
 async function probe(){if(LV.url)return;try{const r=await fetch(LOCAL,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(r.ok&&Array.isArray((await r.json()).ac)&&!LV.url){LV.url=LOCAL;LV.auto=1}}catch{}}
 async function poll(){clearTimeout(LV.timer);if(!S.lv)return;if(!LV.url&&!document.hidden){await probe();if(!S.lv)return;lvNote()}
  if(LV.url&&!document.hidden){try{const u=LV.url.replace(/\/+$/,''),r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status);const j=await r.json();if(!Array.isArray(j.ac))throw Error('格式不符');if(!S.lv)return;ingest(j);for(const k in LV.fl)backfill(LV.fl[k]);LV.ok=Date.now();LV.err=''}catch(e){LV.err=e.name==='TimeoutError'?'連線逾時':'連線失敗（'+(e.message||e)+'）';if(LV.auto){LV.url='';LV.auto=0;LV.err=''}}
-  if(!S.lv)return;const a=F.map(f=>f.no+f.reg).join();F=liveAll();if(LV.first&&F.length){LV.first=false;if(!F.some(f=>f.lv&&f.no===S.sel))S.sel=(F.find(f=>f.lv)||F.find(f=>f.t1>S.t)||F[0]).no;drawCard()}if(a!==F.map(f=>f.no+f.reg).join()){drawCard();board()}lvNote()}
+  if(!S.lv)return;const a=F.map(f=>f.no+f.reg).join();F=liveAll();FM=new Map(F.map(f=>[f.no,f]));if(LV.first&&F.length){LV.first=false;const V=F.filter(shown);if(V.length&&!F.some(f=>f.lv&&f.no===S.sel))S.sel=(V.find(f=>f.lv)||V.find(f=>f.t1>S.t)||V[0]).no;drawCard()}if(a!==F.map(f=>f.no+f.reg).join()){drawCard();board()}lvNote()}
  LV.timer=setTimeout(poll,15000)}
-function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'還沒連上即時資料。在電腦上：請雙擊桌面的「即時航班」，這個頁面會自動連上。在手機上：請貼上轉接站網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.some(f=>f.lv)?`即時位置，收到 ${F.filter(f=>f.lv).length} 班的訊號，約每 15 秒更新。粉紅實線是收到的航跡，虛線是推算。`:'目前收不到任何航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。下方仍可查看班表。'):'連線中…'}
+function lvNote(){const w=$('warn');w.hidden=false;$('lvf').hidden=!!LV.url&&!(LV.err&&!window.SIM?.live);w.textContent=!LV.url?'還沒連上即時資料。在電腦上：請雙擊桌面的「即時航班」，這個頁面會自動連上。在手機上：請貼上轉接站網址。':LV.err?`即時資料${LV.err}，15 秒後再試。`:LV.ok?(F.some(f=>f.lv&&shown(f))?`即時位置，收到 ${F.filter(f=>f.lv&&shown(f)).length} 班的訊號，約每 15 秒更新。粉紅實線是收到的航跡，虛線是推算。`:'目前收不到任何航班的訊號。可能沒有航班在飛，或都在離岸收不到訊號的海域。下方仍可查看班表。'):'連線中…'}
 document.addEventListener('visibilitychange',()=>{if(S.lv&&!document.hidden)poll()});
-function build(){if(S.lv){F=liveAll();return}if(S.real){F=Object.keys(trk()).filter(k=>k!=='fail'&&FL.some(f=>f[0]===k)).map(real).sort((x,y)=>x.t0-y.t0);return}
+let FM=new Map();
+function build(){build0();FM=new Map(F.map(f=>[f.no,f]))}
+function build0(){if(S.lv){F=liveAll();FM=new Map(F.map(f=>[f.no,f]));return}if(S.real){F=Object.keys(trk()).filter(k=>k!=='fail'&&AL[k.slice(0,2)]&&AP[trk()[k].a]&&AP[trk()[k].b]).map(real).sort((x,y)=>x.t0-y.t0);return}
  F=sched()}
 function sched(){const sum=S.d>=D0;
- return FL.map(([no,a,b,w,s,est])=>{const [dp,ar,ty]=sum?s:w,t0=mins(dp)-(AP[a][3]-8)*60;let t1=mins(ar)-(AP[b][3]-8)*60;if(t1<t0)t1+=1440;
-  const out=a==='HND'?20:12;
-  return{no,al:no.slice(0,2),a,b,dp,ar,ty,t0,t1,up:t0+out,dn:t1-8,est:sum&&(est||S.d<D1),p:PA[a+b],east:a!=='HND'}}).sort((x,y)=>x.t0-y.t0)}
+ const wd=(new Date(S.d+'T00:00Z').getUTCDay()+6)%7;return FL.filter(f=>f[5]!==2||f[6]>>wd&1).map(([no,a,b,w,s,est])=>{const [dp,ar,ty]=sum?s:w,t0=mins(dp)-(AP[a][3]-8)*60;let t1=mins(ar)-(AP[b][3]-8)*60;if(t1<t0)t1+=1440;
+  const out=a==='HND'||a==='NRT'?20:12;
+  return{no,al:no.slice(0,2),a,b,dp,ar,ty:tyOf(ty),t0,t1,up:t0+out,dn:t1-8,hab:est===2,est:est===2||sum&&(est||S.d<D1),p:pa(a,b),east:AP[a][0]<AP[b][0]}}).sort((x,y)=>x.t0-y.t0)}
 // 速度曲線：爬升 25 分、下降 30 分，其餘巡航；回傳航程比例、高度、地速
 function state(f,t){if(f.lv)return f.st();if(f.off)return t<f.t0?{s:'pre',f:0}:t>=f.t1?{s:'arr',f:1}:{s:'none',f:0};if(t<f.t0)return{s:'pre',f:0};if(t>=f.t1)return{s:'arr',f:1};if(f.st)return f.st(t);if(t<f.up)return{s:'out',f:0,alt:0};if(t>=f.dn)return{s:'in',f:1,alt:0};
  const T=f.dn-f.up,x=t-f.up,c=25,d=30,lo=.35,k=1-lo;
  const I=x=>{let r=lo*x;r+=k*(x<c?x*x/2/c:c/2+Math.min(x,T-d)-c);if(x>T-d){const y=x-(T-d);r+=k*(y-y*y/2/d)}return r};
- const v=lo+k*Math.min(1,x/c,(T-x)/d),fl=TY[f.ty].fl[f.east?0:1]*100;
+ const v=lo+k*Math.min(1,x/c,(T-x)/d),fl=(TY[f.ty].fl||[370,360])[f.east?0:1]*100;
  return{s:x<c?'up':x>T-d?'down':'cr',f:I(x)/I(T),alt:Math.round(fl*Math.min(1,x/c,(T-x)/d)/100)*100,gs:f.p.km/I(T)*v*60}}
 // 已飛航跡 [經度,緯度,高度]；航向（弧度，北為 0）
 const trail=(f,t)=>{if(f.pts)return f.pts(t);const e=Math.min(t,f.dn-.01),o=[];if(e-f.up>1)for(let i=0;i<=50;i++){const s=state(f,f.up+(e-f.up)*i/50),q=f.p.at(s.f);o.push([q[0],q[1],s.alt])}return o};
 const head=(f,s)=>{if(f.hd)return f.hd(f.t0+s.f*(f.t1-f.t0));const A=f.p.at(Math.max(0,s.f-.004)),B=f.p.at(Math.min(1,s.f+.004));return Math.atan2(B[0]-A[0],my(B[1])-my(A[1]))};
 const ST={pre:'未起飛',out:'滑行',up:'爬升',cr:'巡航',down:'下降',in:'已落地',arr:'已抵達',none:'無訊號'};
-const shown=f=>!S.ha.includes(f.al)&&!S.ht.includes(f.ty);
+const inRt=f=>S.rt==='all'||(S.rt==='core'?isCore(f):f.a===S.rt||f.b===S.rt);
+const shown=f=>PIN.has(f.no)||inRt(f)&&!S.ha.includes(f.al)&&!S.ht.includes(f.ty);
 
 // ---- 機型輪廓（公尺，機頭朝上）----
 function shape(k){const t=TY[k],{L,S,w,e}=t,h=w/2,n=-L/2,tn=Math.tan(t.sw*R),sp=S/2,y0=-L*.13,rc=L*(L<40?.19:.22);
@@ -250,12 +311,12 @@ const svg=(k,c,box=72,rot=0)=>{const s=SH[k].s;return`<svg viewBox="${-box/2} ${
 
 // ---- 地圖 ----
 const cv=$('cv'),g=cv.getContext('2d'),my=a=>Math.log(Math.tan(Math.PI/4+a*R/2))/R;
-const view={x:130.6,y:my(30.6),k:1};let W=0,H=0,base=1,fit=1;
-const X=o=>W/2+(o-view.x)*base,Y=a=>H/2-(my(a)-view.y)*base;
+const view={x:130.6,y:my(30.6),k:1};let W=0,H=0,base=1,fit=1,OY=0;
+const X=o=>W/2+(o-view.x)*base,Y=a=>H/2-OY-(my(a)-view.y)*base;
 const land=LAND.map(([m,c])=>{const p=new Path2D();for(let i=0;i<c.length;i+=2)p[i?'lineTo':'moveTo'](c[i],-my(c[i+1]));p.closePath();return[m,p]});
-function zoom(f,px=W/2,py=H/2){const k=Math.min(150,Math.max(.75,view.k*f)),r=base,n=fit*k;view.x+=(px-W/2)*(1/r-1/n);view.y-=(py-H/2)*(1/r-1/n);view.k=k;base=n;lim()}
+function zoom(f,px=W/2,py=H/2){const k=Math.min(150,Math.max(.6,view.k*f)),r=base,n=fit*k;view.x+=(px-W/2)*(1/r-1/n);view.y-=(py-H/2+OY)*(1/r-1/n);view.k=k;base=n;lim()}
 function lim(){view.x=Math.min(146,Math.max(116,view.x));view.y=Math.min(my(43),Math.max(my(19),view.y))}
-function size(){const b=cv.getBoundingClientRect(),q=Math.min(2,devicePixelRatio||1);W=b.width;H=b.height;cv.width=W*q;cv.height=H*q;g.setTransform(q,0,0,q,0,0);fit=Math.min(W/24,H/16);base=fit*view.k;if(G)G.size()}
+function size(){const b=cv.getBoundingClientRect(),q=Math.min(2,devicePixelRatio||1);W=b.width;H=b.height;cv.width=W*q;cv.height=H*q;g.setTransform(q,0,0,q,0,0);fit=Math.min(W/24,(H-2*OY)/16);base=fit*view.k;if(G)G.size()}
 const ni=document.createElement('canvas');ni.width=40;ni.height=30;const ng=ni.getContext('2d');
 function nightImg(lonAt,myAt){const [y,m,d]=S.d.split('-').map(Number),n=(Date.UTC(y,m-1,d)-Date.UTC(y,0,0))/864e5,dec=-23.44*Math.cos(2*Math.PI*(n+10)/365)*R,ut=S.t/60-8,im=ng.createImageData(40,30);
  const b=2*Math.PI*(n-81)/364,eq=(9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b))/60;
@@ -263,7 +324,7 @@ function nightImg(lonAt,myAt){const [y,m,d]=S.d.split('-').map(Number),n=(Date.U
   for(let i=0;i<40;i++){const o=lonAt((i+.5)/40),ha=((ut+eq-12)*15+o)*R,al=Math.asin(Math.sin(a)*Math.sin(dec)+Math.cos(a)*Math.cos(dec)*Math.cos(ha))/R,q=(j*40+i)*4;
    im.data[q]=4;im.data[q+1]=22;im.data[q+2]=46;im.data[q+3]=175*Math.min(1,Math.max(0,(4-al)/16))}}
  ng.putImageData(im,0,0)}
-function night(){nightImg(u=>view.x+(u*W-W/2)/base,v=>view.y-(v*H-H/2)/base);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(ni,0,0,W,H)}
+function night(){nightImg(u=>view.x+(u*W-W/2)/base,v=>view.y-(v*H-H/2+OY)/base);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(ni,0,0,W,H)}
 function label(s,x,y,a='left',c='#fff'){g.textAlign=a;g.lineWidth=4;g.strokeStyle='#07323fcc';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
 // ---- 自訂 logo 與照片：只存在這個瀏覽器 ----
 let PIC={};try{PIC=JSON.parse(localStorage.getItem('flightPics')||'{}')}catch{}
@@ -282,27 +343,31 @@ async function bulk(files){const ok=[],no=[];let ns=false;for(const f of files){
  drawCard();$('bm').textContent=[ok.length?`已加入 ${ok.length} 張：${ok.join('、')}。`:'',no.length?`無法對應或開啟：${no.join('、')}。請檢查檔名與格式。`:'',ns?NOSAVE:''].join(' ')}
 function delPic(k){delete PIC[k];delete PI[k];try{localStorage.setItem('flightPics',JSON.stringify(PIC))}catch{}drawCard()}
 // 地圖標籤：公司標誌在最上面，接著航班號、機型；往東放右下、往西放左上
-function tag(f,x,y,w,me){const type=W>560,h=type?(f.reg?68:52):36,L=PI['L-'+f.al],n=AL[f.al][0],F0='"Noto Sans TC",Barlow,sans-serif';const bx=w>0?x:x-72;let t;for(let k=0;k<24;k++){t=w>0?y:y-h+8;if(!tg.some(q=>Math.abs(q[0]-bx)<72&&Math.abs(q[1]-t)<h+4))break;y+=w*8}tg.push([bx,t]);
+let dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=34,o=[[8,9,0],[8,-9,0],[-42,0,0]].find(([a,b])=>!tg.some(q=>q[0]<x+a+w&&q[0]+(q[2]||72)>x+a&&Math.abs(q[1]-(y+b))<17+(q[2]?0:22)));if(o){label(k,x+o[0],y+o[1]);tg.push([x+o[0],y+o[1],w,17])}}apq=[]};
+function tag(f,x,y,w,me){if(dense&&!me&&!PIN.has(f.no)){g.font='700 13px Barlow,sans-serif';const a=g.measureText(f.no).width+10,X0=w>0?x:x-a;let t=y;for(let k=0;k<7;k++){t=y+(k%2?-1:1)*Math.ceil(k/2)*20;if(!tg.some(q=>Math.abs(q[0]-X0)<Math.max(a,q[2]||72)&&Math.abs(q[1]-t)<(q[3]||20)))break;if(k===6)return}
+  tg.push([X0,t,a,20]);g.fillStyle=AL[f.al][1];g.fillRect(X0,t-9,a,18);g.fillStyle='#fff';g.textAlign='left';g.fillText(f.no,X0+5,t+.5);return}
+ const type=W>560,h=type?(f.reg?68:52):36,L=PI['L-'+f.al],n=AL[f.al][0],F0='"Noto Sans TC",Barlow,sans-serif';const bx=w>0?x:x-72;let t;for(let k=0;k<24;k++){t=w>0?y:y-h+8;if(!tg.some(q=>Math.abs(q[0]-bx)<72&&Math.abs(q[1]-t)<h+4))break;y+=w*8}tg.push([bx,t]);
  if(L){const q=Math.min(20/L.height,64/L.width),a=L.width*q,b=L.height*q,X0=w>0?x:x-a-8;g.fillStyle='#fff';g.fillRect(X0,t-12,a+8,b+4);g.drawImage(L,X0+4,t-10,a,b)}
  else{g.font='700 13px '+F0;const a=g.measureText(n).width+12,X0=w>0?x:x-a;g.fillStyle=AL[f.al][1];g.strokeStyle='#fff';g.lineWidth=1;g.beginPath();g.rect(X0,t-10,a,18);g.fill();g.stroke();g.fillStyle='#fff';g.textAlign='left';g.fillText(n,X0+6,t)}
  const al=w>0?'left':'right';t+=19;g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';label(f.no,x,t,al,me?'#ffb3d3':'#fff');if(type)label(TY[f.ty].n,x,t+16,al,'#cfe6ea');if(type&&f.reg)label(f.reg,x,t+32,al,'#ffe9a8')}
 let hits=[],tg=[],G=null;
-function draw(){if(S.fol){const f=F.find(f=>f.no===S.sel);if(f){const[o,a]=f.p.at(state(f,S.t).f);view.x=o;view.y=my(a)}}g.fillStyle='#14708a';g.fillRect(0,0,W,H);
+const apOn=on=>{const s=new Set(S.rt==='core'?['TSA','TPE','HND']:[]);for(const f of on){s.add(f.a);s.add(f.b)}return[...s]};
+function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,S.t).f);view.x=o;view.y=my(a)}}g.fillStyle='#14708a';g.fillRect(0,0,W,H);
  if(satOn()){g.fillStyle='#091f3c';g.fillRect(0,0,W,H);const x=X(SAT.x0),y=Y(SAT.y1);g.imageSmoothingQuality='high';g.drawImage(satImg,x,y,X(SAT.x1)-x,Y(SAT.y0)-y);for(const p of ports){const x=X(p.x0),y=Y(p.y1);g.drawImage(p.img,x,y,X(p.x1)-x,Y(p.y0)-y)}}
  g.strokeStyle='#ffffff1f';g.lineWidth=1;g.beginPath();for(let o=110;o<=155;o+=5){g.moveTo(X(o),0);g.lineTo(X(o),H)}for(let a=15;a<=45;a+=5){g.moveTo(0,Y(a));g.lineTo(W,Y(a))}g.stroke();
- g.save();g.translate(W/2-view.x*base,H/2+view.y*base);g.scale(base,base);g.lineWidth=.7/base;
+ g.save();g.translate(W/2-view.x*base,H/2-OY+view.y*base);g.scale(base,base);g.lineWidth=.7/base;
  if(!satOn())for(const[m,p]of land){g.fillStyle=`rgb(${LOW[m]})`;g.fill(p)}if(SHD&&!satOn()){g.save();g.clip(allLand);g.imageSmoothingEnabled=true;g.drawImage(SHD.c,SHD.x0,-SHD.y0,SHD.w,SHD.h);g.restore()}if(!satOn()){g.strokeStyle='#0b4a5c';g.stroke(allLand)}g.restore();
  night();
- const on=F.filter(shown),sel=F.find(f=>f.no===S.sel);
+ const on=F.filter(shown),sel=FM.get(S.sel);
  const one=on.filter(f=>f.no===S.sel),keys=new Set(S.real?[]:one.map(f=>f.a+f.b));if(S.real)for(const f of one){g.strokeStyle='#ffffffb0';g.lineWidth=1.4;for(let i=1;i<f.all.length;i++){const a=f.all[i-1],b=f.all[i];g.setLineDash(b[0]-a[0]>5?[4,6]:[]);g.beginPath();g.moveTo(X(a[1]),Y(a[2]));g.lineTo(X(b[1]),Y(b[2]));g.stroke()}}g.lineWidth=1.5;g.setLineDash([5,6]);g.strokeStyle='#ffffff80';
- for(const k of keys){g.beginPath();for(let i=0;i<=48;i++){const[o,a]=PA[k].at(i/48);g[i?'lineTo':'moveTo'](X(o),Y(a))}g.stroke()}g.setLineDash([]);
+ for(const k of keys){g.beginPath();for(let i=0;i<=48;i++){const[o,a]=pa(k.slice(0,3),k.slice(3)).at(i/48);g[i?'lineTo':'moveTo'](X(o),Y(a))}g.stroke()}g.setLineDash([]);
  if(sel&&sel.lv&&shown(sel)){const e=estPath(sel.lv);if(e.length){g.strokeStyle='#ff9cc6';g.lineWidth=2;g.setLineDash([6,6]);g.beginPath();e.forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke();g.setLineDash([])}}
  if(sel&&shown(sel)){const s=state(sel,S.t);if(s.f>0){g.strokeStyle='#ff5fa2';g.lineWidth=3;g.beginPath();trail(sel,S.t).forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke()}}
  g.font='500 14px Barlow,"Noto Sans TC",sans-serif';g.textBaseline='middle';
- for(const k in AP){const[o,a,n]=AP[k],x=X(o),y=Y(a);g.fillStyle='#ff5fa2';g.beginPath();g.arc(x,y,4.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
-  if(k==='HND')W-x<120?label(n+' '+k,W-8,y+22,'right'):label(n+' '+k,x+12,y+14);else if(k==='TSA')label(n+' '+k,x+12,y+18);else label(n+' '+k,x-10,y-14,x<100?'left':'right')}
+ const aps=apOn(on);for(const k of aps){const[o,a,n]=AP[k],x=X(o),y=Y(a);g.fillStyle='#ff5fa2';g.beginPath();g.arc(x,y,4.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
+  if(aps.length>6)apq.push([k,x,y]);else if(k==='HND')W-x<120?label(n+' '+k,W-8,y+22,'right'):label(n+' '+k,x+12,y+14);else if(k==='TSA')label(n+' '+k,x+12,y+18);else if(aps.length>6)apq.push([k,x,y]);else label(n+' '+k,x-10,y-14,x<100?'left':'right')}
  hits=[];tg=[];const sc=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800));
- for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
+ dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
   const me=f.no===S.sel;hits.push([f.no,x,y]);
   g.save();g.translate(x+lift*.8,y+lift);g.rotate(an);g.scale(sc,sc);g.fillStyle='#03202b55';g.fill(P.body);g.fill(P.wing);g.restore();
@@ -312,7 +377,7 @@ function draw(){if(S.fol){const f=F.find(f=>f.no===S.sel);if(f){const[o,a]=f.p.a
   g.fillStyle=g.strokeStyle=AL[f.al][1];g.lineWidth=2.6;g.fill(P.fin);g.stroke(P.fin);g.restore();
   g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';const dx=t.S*sc*.6+6;
   const w=f.east?1:-1;tag(f,x+w*dx*.8,y+w*dx*.62,w,me)}
-}
+ apDraw()}
 
 // ---- 地形 ----
 // 由高程網格產生：G2 為 2.5 角分高度（公尺），MA/MM 為陸地遮罩（全部／台灣與日本），離岸與機場附近壓平
@@ -351,9 +416,10 @@ function applySat(){if(S.sat&&!satImg)loadSat();$('sat').setAttribute('aria-pres
 
 // ---- 3D ----
 // 世界座標：x=經度-130.6、z=-(麥卡托緯度差)，1 單位約 1 經度
-const C={az:-.1,el:.85,d:30,x:0,y:0,z:0,gaz:-.1,gel:.85,gd:30,gx:0,gz:0,off:2.5}; // g 開頭為鏡頭目標值
+const C={az:-.1,el:.85,d:30,x:0,y:0,z:0,gaz:-.1,gel:.85,gd:30,gx:0,gz:0,off:2.5,yaw:0,pit:-.06,hd:null}; // g 開頭為鏡頭目標值
 const LX=o=>o-130.6,LZ=a=>my(30.6)-my(a),FOV=36*R,TOP=.05;
-const home=()=>{const t=2*Math.tan(FOV/2);C.gaz=-.1;C.gel=.72;const w=mq.matches?W:W-390,wide=w/H>1.75;C.gd=Math.min(58,Math.max((mq.matches?25:27)/(t*w/H),(wide?18.5:15)/t));C.gx=mq.matches?-1:(W-w)/2*C.gd*t/H*.8;C.gz=mq.matches?0:wide?1.5:1.2;view.x=130.6;view.y=my(30.6);view.k=1;base=fit};
+const home=()=>{const t=2*Math.tan(FOV/2),m=mq.matches,h=H-2*OY,far=S.rt!=='core',o=far?m?1.25:1.5:1;C.gaz=-.1;C.gel=m?.95:.72;const w=m?W:W-390,wide=w/h>1.75;
+ C.gd=Math.min(m?104:74,Math.max((m?22:27)*o/(t*w/H),(wide?18.5:15)*o/t*H/h));C.gx=m?-.6:(W-w)/2*C.gd*t/H*.8;C.gz=m?.6:wide?1.5:1.2;if(far){C.gx+=1.2;C.gz-=m?2:1.2}view.x=far?132.5:130.6;view.y=my(far?33:30.6);view.k=far?m?.8:.66:1;base=fit*view.k};
 const pan=(x,y)=>{if(S.fol)return;const k=C.d*2*Math.tan(FOV/2)/H,c=Math.cos(C.az),s=Math.sin(C.az);y/=Math.max(.35,Math.sin(C.el));C.gx-=(x*c+y*s)*k;C.gz-=(y*c-x*s)*k;C.gx=Math.min(14,Math.max(-14,C.gx));C.gz=Math.min(12,Math.max(-12,C.gz))};
 function load3(){if(G||load3.on)return;load3.on=1;const s=document.createElement('script');s.src=window.SIM?.three||'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
  s.onload=()=>{try{G=make3(window.THREE);home();Object.assign(C,{d:C.gd*1.25,az:C.gaz,el:1.45,x:C.gx,z:C.gz});if(S.fol)setFol(true)}catch(e){console.warn(e);G=null;S.v3=false}dim()};
@@ -388,11 +454,12 @@ function make3(T){
  const nt=new T.CanvasTexture(ni);nt.minFilter=T.LinearFilter;const X0=-50,X1=50,Z0=-40,Z1=40;
  const nm=new T.Mesh(new T.PlaneGeometry(X1-X0,Z1-Z0).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:nt,transparent:true,depthWrite:false,depthTest:false,fog:false}));nm.position.y=TOP+.015;nm.renderOrder=1;sc.add(nm);
  // 航線投影與機場跑道（跑道方位為實際方位）
- const rts={};for(const k in PA){const v=[];for(let i=0;i<=60;i++){const[o,a]=PA[k].at(i/60);v.push(new T.Vector3(LX(o),TOP+.008,LZ(a)))}
-  const l=new T.Line(new T.BufferGeometry().setFromPoints(v),new T.LineDashedMaterial({color:'#ffffff',dashSize:.22,gapSize:.2,transparent:true,opacity:.6,depthTest:false}));l.computeLineDistances();l.renderOrder=2;sc.add(l);rts[k]=l}
+ const rts={},route=k=>{if(rts[k])return;const v=[],P=pa(k.slice(0,3),k.slice(3));for(let i=0;i<=60;i++){const[o,a]=P.at(i/60);v.push(new T.Vector3(LX(o),TOP+.008,LZ(a)))}
+  const l=new T.Line(new T.BufferGeometry().setFromPoints(v),new T.LineDashedMaterial({color:'#ffffff',dashSize:.22,gapSize:.2,transparent:true,opacity:.6,depthTest:false}));l.computeLineDistances();l.renderOrder=2;sc.add(l);rts[k]=l};
  const dots=[],rws=[];for(const[k,h]of[['TSA',95],['TPE',53],['HND',337]]){const r=new T.Group(),a=new T.Mesh(new T.BoxGeometry(.075,.012,.62),new T.MeshLambertMaterial({color:'#4c575c'})),b=new T.Mesh(new T.BoxGeometry(.006,.014,.5),new T.MeshBasicMaterial({color:'#ffffff'}));
   r.add(a,b);r.rotation.y=-h*R;r.position.set(LX(AP[k][0]),TOP+.022,LZ(AP[k][1]));r.children.forEach((m,i)=>{m.renderOrder=2+i*.1;m.material.transparent=true});sc.add(r);rws.push(r);
-  const d=new T.Mesh(new T.CylinderGeometry(1,1,.01,28),new T.MeshBasicMaterial({color:'#ff5fa2',transparent:true}));d.renderOrder=2.5;d.position.copy(r.position);sc.add(d);dots.push(d)}
+  const d=new T.Mesh(new T.CylinderGeometry(1,1,.01,28),new T.MeshBasicMaterial({color:'#ff5fa2',transparent:true}));d.renderOrder=2.5;d.position.copy(r.position);sc.add(d);d.userData.k=k;dots.push(d)}
+ for(const k in AP)if(!['TSA','TPE','HND'].includes(k)){const d=new T.Mesh(dots[0].geometry,dots[0].material);d.renderOrder=2.5;d.position.set(LX(AP[k][0]),TOP+.022,LZ(AP[k][1]));d.userData.k=k;sc.add(d);dots.push(d)}
  // 飛機模型（公尺，機頭朝 -z）
  const white=new T.MeshPhongMaterial({color:'#ffffff',shininess:50}),grey=new T.MeshPhongMaterial({color:'#cdd8db',shininess:30,side:T.DoubleSide}),dark=new T.MeshPhongMaterial({color:'#26353b'}),eng=new T.MeshPhongMaterial({color:'#aebcc1',shininess:60});
  const wc=document.createElement('canvas');wc.width=32;wc.height=32;const wg=wc.getContext('2d');wg.fillStyle='#22343c';wg.fillRect(9,4,14,24);const wt=new T.CanvasTexture(wc);wt.wrapS=T.RepeatWrapping;
@@ -415,100 +482,165 @@ function make3(T){
   const sh=[flat(wing(1),.01),flat(wing(-1),.01),flat([[-h,-L*.42],[0,-L/2],[h,-L*.42],[h,L*.3],[0,L/2],[-h,L*.3]],.01)].map(q=>q.rotateX(Math.PI/2));
   return cache[k]={o,fin,sh}}
  const finM={};for(const k in AL)finM[k]=new T.MeshPhongMaterial({color:AL[k][1],shininess:40});
- const mdl={};let rl=null,rk='',el=null,ek='';const eM=new T.LineDashedMaterial({color:'#ff9cc6',dashSize:.3,gapSize:.14,transparent:true});function model(f){let m=mdl[f.no];if(m&&m.ty===f.ty)return m;if(m)sc.remove(m.g,m.s,m.l);const p=parts(f.ty),gp=new T.Group(),sd=new T.Group();gp.rotation.order='YXZ';
-  for(const[q,mt]of p.o)gp.add(new T.Mesh(q,mt));gp.add(new T.Mesh(p.fin,finM[f.al]));for(const c of gp.children){c.renderOrder=c.material.map?6:5;c.material.transparent=true}for(const q of p.sh){const s=new T.Mesh(q,shM);s.renderOrder=3;sd.add(s)}
-  const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45}));sc.add(gp,sd,l);return mdl[f.no]={g:gp,s:sd,l,ty:f.ty}}
+ const mdl={};let rl=null,rk='',el=null,ek='';const eM=new T.LineDashedMaterial({color:'#ff9cc6',dashSize:.3,gapSize:.14,transparent:true});function model(f){const lod=dense&&f.no!==S.sel?1:0;let m=mdl[f.no];if(m&&m.ty===f.ty&&m.lod===lod)return m;if(m)sc.remove(m.g,m.s,m.l);const p=parts(f.ty),gp=new T.Group(),sd=new T.Group();gp.rotation.order='YXZ';
+  for(const[q,mt]of p.o)if(!lod||mt===white||mt===grey||mt===eng)gp.add(new T.Mesh(q,mt));gp.add(new T.Mesh(p.fin,finM[f.al]));for(const c of gp.children){c.renderOrder=c.material.map?6:5;c.material.transparent=true}for(const q of p.sh){const s=new T.Mesh(q,shM);s.renderOrder=3;sd.add(s)}
+  const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45}));sc.add(gp,sd,l);return mdl[f.no]={g:gp,s:sd,l,ty:f.ty,lod}}
  const poly=p=>{const c=new T.CurvePath();for(let i=1;i<p.length;i++)c.add(new T.LineCurve3(p[i-1],p[i]));return c};
  const trM=new T.MeshBasicMaterial({color:'#ff5fa2',transparent:true});let tr=null,trK='';
  const ALT=a=>TOP+.002+(a||0)/40000*1.5,v=new T.Vector3(),day=new T.Color('#a9d8e6'),nit=new T.Color('#0a2233'),bg=new T.Color();
  const pr=(x,y,z)=>{v.set(x,y,z).project(cam);return v.z>1?null:[(v.x+1)/2*W,(1-v.y)/2*H]};
  const ease=(k,g,q)=>C[k]+=(C[g]-C[k])*q;
- let nk='';
- function size(){rd.setPixelRatio(Math.min(2,devicePixelRatio||1));rd.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix()}
+ let nk='',cq=false;
+ function size(){rd.setPixelRatio(Math.min(2,devicePixelRatio||1));rd.setSize(W,H,false);cam.aspect=W/H;if(OY)cam.setViewOffset(W,H,0,OY,W,H);else cam.clearViewOffset();cam.updateProjectionMatrix()}
  function draw(dt){
   const on=F.filter(shown),q=1-Math.exp(-dt*5);hits=[];tg=[];
   // 夜色與日光
   const k=S.d+Math.floor(S.t/2);if(k!==nk){nk=k;nightImg(u=>130.6+X0+u*(X1-X0),w=>my(30.6)-(Z0+w*(Z1-Z0)));nt.needsUpdate=true}
   const ha=(S.t/60+.7-12)*15*R,lt=Math.max(0,Math.min(1,.25+Math.cos(ha)*1.1));bg.copy(nit).lerp(day,lt);sc.background=bg;sc.fog.color.copy(bg);hemi.intensity=.6;sun.intensity=.2+.28*lt;sun.position.set(-Math.sin(ha)*8,5+4*lt,6);
   // 位置
-  const pos={};for(const f of F){const m=mdl[f.no],s=state(f,S.t),me=f.no===S.sel,vis=on.includes(f)&&s.s!=='none'&&(me&&!f.off||(s.s!=='pre'&&s.s!=='arr'));if(!vis){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}
+  const onS=new Set(on);let pos={};for(const f of F){const m=mdl[f.no];if(!onS.has(f)){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}const s=state(f,S.t),me=f.no===S.sel,vis=s.s!=='none'&&(me&&!f.off||(s.s!=='pre'&&s.s!=='arr'));if(!vis){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}
    const[o,a]=f.p.at(s.f);pos[f.no]={f,s,x:LX(o),z:LZ(a),y:ALT(s.alt),h:head(f,s)}}
+  dense=Object.keys(pos).length>14;
   // 鏡頭
   const fp=S.fol&&pos[S.sel];if(fp){C.x+=(fp.x-C.x)*Math.max(q,S.spd>100?.5:q);C.z+=(fp.z-C.z)*Math.max(q,S.spd>100?.5:q);C.y+=(fp.y-C.y)*q;C.gaz=-fp.h+C.off;C.gx=C.x;C.gz=C.z}else{ease('x','gx',q);ease('z','gz',q);C.y+=(TOP-C.y)*q}
   ease('d','gd',q);ease('el','gel',q);C.az+=Math.atan2(Math.sin(C.gaz-C.az),Math.cos(C.gaz-C.az))*q;
-  const ch=Math.cos(C.el);cam.position.set(C.x+Math.sin(C.az)*ch*C.d,Math.max(TOP+Math.min(.15,C.d*.12),C.y+Math.sin(C.el)*C.d),C.z+Math.cos(C.az)*ch*C.d);cam.near=Math.max(.004,C.d*.02);cam.far=160;cam.updateProjectionMatrix();cam.lookAt(C.x,C.y,C.z);cam.updateMatrixWorld();
-  sc.fog.near=Math.max(12,C.d*1.05);sc.fog.far=Math.max(34,C.d*2.1);
-  const u=Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W)));
-  dots.forEach(d=>{const z=.006*C.d;d.scale.set(z,1,z);d.visible=C.d>9});
-  const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel).map(f=>f.a+f.b));if(S.real&&rk!==S.d+F.length){rk=S.d+F.length;if(rl)for(const[,l]of rl){sc.remove(l);l.geometry.dispose();l.material.dispose()}rl=F.map(f=>{const v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}const l=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));l.renderOrder=3;sc.add(l);return[f.no,l]})}if(rl)for(const[n,l]of rl)l.visible=S.real&&n===S.sel&&on.some(f=>f.no===n);for(const k in rts)rts[k].visible=ks.has(k);
-  for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=m.s.visible=true;m.l.visible=p.s.gs!=null;p.y+=gr*u;
+  const ch=Math.cos(C.el);cam.position.set(C.x+Math.sin(C.az)*ch*C.d,Math.max(TOP+Math.min(.15,C.d*.12),C.y+Math.sin(C.el)*C.d),C.z+Math.cos(C.az)*ch*C.d);const ck=S.cock&&fp&&fp.s.s!=='pre'&&fp.s.s!=='arr';if(ck!==cq){cq=ck;cam.fov=ck?64:36}if(ck){const t=TY[fp.f.ty],h=fp.h;C.hd=C.hd==null?h:C.hd+Math.atan2(Math.sin(h-C.hd),Math.cos(h-C.hd))*Math.min(1,dt*(S.spd>100?8:2.5));const y=fp.y+.012,yw=C.hd+C.yaw,pt=C.pit+(fp.s.s==='up'?.05:fp.s.s==='down'?-.05:0);cam.position.set(fp.x+Math.sin(C.hd)*.004,y,fp.z-Math.cos(C.hd)*.004);cam.near=.002;cam.far=90;cam.updateProjectionMatrix();cam.lookAt(cam.position.x+Math.sin(yw)*Math.cos(pt),y+Math.sin(pt),cam.position.z-Math.cos(yw)*Math.cos(pt));cam.updateMatrixWorld()}else{C.hd=null;cam.near=Math.max(.004,C.d*.02);cam.far=260;cam.updateProjectionMatrix();cam.lookAt(C.x,C.y,C.z);cam.updateMatrixWorld()}
+  sea.position.y=ck?TOP-(satOn()?.008:.004):satOn()?-.06:0;ssea.position.y=ck?TOP-.004:0;if(ck){const b=bg.clone().lerp(day,.25);sc.background=b;sc.fog.color.copy(b)}sc.fog.near=ck?3:Math.max(12,C.d*(mq.matches?1.2:1.05));sc.fog.far=ck?22:Math.max(34,C.d*2.1);
+  const u=(ck?.05:1)*Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W))*Math.min(1,560/H));
+  const aps=apOn(on);dots.forEach(d=>{const z=(aps.length>6?.0042:.006)*C.d;d.scale.set(z,1,z);d.visible=!ck&&C.d>9&&aps.includes(d.userData.k)});
+  const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no:'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
+  for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=m.s.visible=!(ck&&n===S.sel);m.l.visible=p.s.gs!=null&&!ck;p.y+=gr*u;
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
    m.s.position.set(p.x,TOP+.009,p.z);m.s.scale.setScalar(u);m.s.rotation.y=-p.h;m.l.position.set(p.x,TOP+.008,p.z);m.l.scale.y=Math.max(.001,p.y-TOP-.008)}
   // 紀錄開始前的推算路段
   const eL=S.lv&&pos[S.sel]&&pos[S.sel].f.lv,eK=eL?S.sel+eL.r+eL.p[0][0]:'';if(eK!==ek){ek=eK;if(el){sc.remove(el);el.geometry.dispose();el=null}if(eL){const v=estPath(eL).map(([o,a,h])=>new T.Vector3(LX(o),ALT(h)+.004,LZ(a)));if(v.length){el=new T.Line(new T.BufferGeometry().setFromPoints(v),eM);el.computeLineDistances();el.renderOrder=4;sc.add(el)}}}
   // 已飛航跡
-  const sp=pos[S.sel],tk=sp&&sp.s.f>0?S.sel+S.real+(S.lv?sp.f.lv.p.length+'v'+sp.f.lv.v:'')+S.d+Math.floor(S.t/(sp.f.t1-sp.f.t0)*300)+'|'+Math.round(Math.log(C.d)*6):'';
+  if(ck){for(const k in rts)rts[k].visible=false;if(rl)rl.visible=false}else if(rl)rl.visible=true;
+  const sp=pos[S.sel],tk=!ck&&sp&&sp.s.f>0?S.sel+S.real+(S.lv?sp.f.lv.p.length+'v'+sp.f.lv.v:'')+S.d+Math.floor(S.t/(sp.f.t1-sp.f.t0)*300)+'|'+Math.round(Math.log(C.d)*6):'';
   if(tk!==trK){trK=tk;if(tr){sc.remove(tr);tr.geometry.dispose();tr=null}
    if(tk){const f=sp.f,pts=[];for(const[o,a,h]of trail(f,S.t)){const v=new T.Vector3(LX(o),ALT(h)+(S.real||S.lv?.002:.03)*Math.min(1,C.d/3),LZ(a));if(!pts.length||v.distanceTo(pts[pts.length-1])>.0008)pts.push(v)}
     if(pts.length>1){tr=new T.Mesh(new T.TubeGeometry(S.real||S.lv?poly(pts):new T.CatmullRomCurve3(pts),S.real||S.lv?Math.min(1500,pts.length*2):80,.001*C.d,6),trM);tr.renderOrder=4;sc.add(tr)}}}
   rd.render(sc,cam);
   // 標籤
   g.clearRect(0,0,W,H);g.textBaseline='middle';g.font='500 14px Barlow,"Noto Sans TC",sans-serif';
-  for(const k in AP){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c)continue;const s=AP[k][2]+' '+k;if(k==='TPE')label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<120)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}
-  for(const n in pos){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
-   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}}
+  for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;if(aps.length>6){apq.push([k,c[0],c[1]]);continue}const s=AP[k][2]+' '+k;if(k==='TPE')label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<120)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}
+  const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
+   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}if(!S.cock)apDraw()}
  const G0={size,draw,sat};size();sat(satOn());return G0}
 
 // ---- 介面 ----
 const card=document.createElement('div');card.id='card';const mq=matchMedia('(max-width:900px)');
 const place=()=>(mq.matches?$('slot'):$('map')).append(card);mq.addEventListener('change',place);place();
-function drawCard(){const f=F.find(f=>f.no===S.sel);card.hidden=!f;if(!f)return;const t=TY[f.ty];
- card.innerHTML=`<h2><span class="hd">${PIC['L-'+f.al]?`<img src="${PIC['L-'+f.al]}" alt="${AL[f.al][0]}">`:`<i style="background:${AL[f.al][1]}">${AL[f.al][0]}</i>`}${f.no}</span><button id="cx" aria-label="關閉">×</button></h2><div>${AP[f.a][2]} ${f.dp} → ${AP[f.b][2]} ${f.ar}</div>${f.lv?'<div><b id="dpx"></b>　<b id="arx"></b></div>':''}${PIC[`P-${f.al}-${f.ty}`]?`<img class="ph" src="${PIC[`P-${f.al}-${f.ty}`]}" alt="${AL[f.al][0]} ${t.n}">`:svg(f.ty,AL[f.al][1],72,90).replace('viewBox="-36 -36 72 72"','viewBox="-50 -32 100 64"')}<span style="font-size:14px">${t.m}，機長 ${t.L} m，翼展 ${t.S} m</span><dl><div><dt>飛機編號</dt><dd>${f.reg||(f.day?"紀錄缺漏":f.off?"收到訊號後顯示":"起飛後才確定")}</dd></div><div><dt>機型</dt><dd>${t.n}</dd></div><div><dt>狀態</dt><dd id="c0"></dd></div><div><dt>${f.lv?'預估剩餘':'剩餘時間'}</dt><dd id="c1"></dd></div><div><dt>高度</dt><dd id="c2"></dd></div><div><dt>地速</dt><dd id="c3"></dd></div></dl><button id="fol" aria-pressed="${S.fol}">${S.fol?'停止跟隨':'跟隨這架飛機'}</button><small>${f.lv?`<span id="age"></span>，班表時刻如上`:f.off?'目前沒有收到訊號，以上為班表時刻':f.day?`${f.reg?'':'紀錄缺少機號與機型，外形依班表機型；'}${f.day} 紀錄${f.sch?'；班表 '+f.sch:''}`:`高度、地速為模擬值${f.est?'；時刻為推估':''}`}</small><div class="pk">${[['L-'+f.al,'logo'],[`P-${f.al}-${f.ty}`,'飛機照片']].map(([k,n],i)=>`<label>${PIC[k]?'更換':'加入'}${n}<input type="file" accept="image/*" data-k="${k}" id="pk${i}"></label>${PIC[k]?`<button data-k="${k}" aria-label="移除${n}">移除</button>`:''}`).join('')}</div><small id="msg" role="status"></small>`;
+function drawCard(){const f=FM.get(S.sel);card.hidden=!f;if(f&&S.ac&&f.reg!==S.ac)S.ac='';if(!f)return;const t=TY[f.ty];
+ card.innerHTML=`<h2><span class="hd">${PIC['L-'+f.al]?`<img src="${PIC['L-'+f.al]}" alt="${AL[f.al][0]}">`:`<i style="background:${AL[f.al][1]}">${AL[f.al][0]}</i>`}${f.no}</span><button id="star" aria-pressed="${PIN.has(f.no)}" aria-label="關注這班" title="關注這班">${PIN.has(f.no)?'★':'☆'}</button><button id="cx" aria-label="關閉">×</button></h2><div>${AP[f.a][2]} ${f.dp} → ${AP[f.b][2]} ${f.ar}</div>${f.lv?'<div><b id="dpx"></b>　<b id="arx"></b></div>':''}${PIC[`P-${f.al}-${f.ty}`]?`<img class="ph" src="${PIC[`P-${f.al}-${f.ty}`]}" alt="${AL[f.al][0]} ${t.n}">`:svg(f.ty,AL[f.al][1],72,90).replace('viewBox="-36 -36 72 72"','viewBox="-50 -32 100 64"')}<span style="font-size:14px">${t.m}，機長 ${t.L} m，翼展 ${t.S} m</span><dl><div><dt>飛機編號</dt><dd>${f.reg?`<button class="lk" id="rg">${f.reg}</button>`:(f.day?"紀錄缺漏":f.off?"收到訊號後顯示":"起飛後才確定")}</dd></div><div><dt>機型</dt><dd>${t.n}</dd></div><div><dt>狀態</dt><dd id="c0"></dd></div><div><dt>${f.lv?'預估剩餘':'剩餘時間'}</dt><dd id="c1"></dd></div><div><dt>高度</dt><dd id="c2"></dd></div><div><dt>地速</dt><dd id="c3"></dd></div></dl><div class="bt"><button id="fol" aria-pressed="${S.fol}">${S.fol?'停止跟隨':'跟隨飛機'}</button><button id="ckb">駕駛艙視角</button>${f.lv||f.off?'':'<button class="s" id="jt">看起飛</button><button class="s" id="jl">看降落</button>'}</div><small>${f.lv?`<span id="age"></span>，班表時刻如上`:f.off?'目前沒有收到訊號，以上為班表時刻':f.day?`${f.reg?'':'紀錄缺少機號與機型，外形依班表機型；'}${f.day} 紀錄${f.sch?'；班表 '+f.sch:''}`:`高度、地速為模擬值${f.hab?'；時刻依近期紀錄推估':f.est?'；時刻為推估':''}`}</small><div id="stt"></div><div class="pk">${[['L-'+f.al,'logo'],[`P-${f.al}-${f.ty}`,'飛機照片']].map(([k,n],i)=>`<label>${PIC[k]?'更換':'加入'}${n}<input type="file" accept="image/*" data-k="${k}" id="pk${i}"></label>${PIC[k]?`<button data-k="${k}" aria-label="移除${n}">移除</button>`:''}`).join('')}</div><small id="msg" role="status"></small>`;
  card.querySelectorAll('.pk input').forEach((e,i)=>e.onchange=()=>e.files[0]&&setPic(e.dataset.k,e.files[0],!i));card.querySelectorAll('.pk button').forEach(e=>e.onclick=()=>delPic(e.dataset.k));
- $('fol').onclick=()=>setFol(!S.fol);$('cx').onclick=()=>{S.sel='';S.fol=false;drawCard();board()};live()}
-function live(){const f=F.find(f=>f.no===S.sel);if(!f||!$('c0'))return;const s=state(f,S.t),air=s.gs!=null,l=Math.ceil(s.s==='pre'?f.t0-S.t:f.t1-S.t);
+ $('fol').onclick=()=>setFol(!S.fol);$('ckb').onclick=()=>setCock(true);$('star').onclick=()=>{PIN.has(f.no)?PIN.delete(f.no):PIN.add(f.no);LS.set('pins',[...PIN]);drawCard();board();$('star').focus()};
+ if($('jt')){$('jt').onclick=()=>jump(f,0);$('jl').onclick=()=>jump(f,1)}if($('rg'))$('rg').onclick=()=>{S.ac=S.ac===f.reg?'':f.reg;stats(f)};stats(f);$('cx').onclick=()=>{S.sel='';if(S.fol)setFol(false);drawCard();board()};live()}
+const jump=(f,dn)=>{setLive(false);S.t=Math.max(0,Math.min(1439,dn?(f.dn||f.t1)-9:(f.up||f.t0)-2));S.spd=10;$('spd').value=10;setPlay(true);if(!S.fol)setFol(true);C.gd=.9;tick()};
+// ---- 歷史統計 ----
+let hist=window.HIST?1:0;const hq=[];
+function needHist(fn){if(hist===1)return fn();hq.push(fn);if(hist===2)return;hist=2;const e=document.createElement('script');e.src='tracks/history.js';e.onload=e.onerror=()=>{hist=window.HIST?1:0;for(const q of hq.splice(0))if(window.HIST)q()};document.head.append(e)}
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,dm=d=>+d.slice(5,7)+'/'+ +d.slice(8);
+const back=n=>{const l=HIST[HIST.length-1][0];return addDay(l,1-n)};
+function stats(f){const box=$('stt');if(!box)return;box.innerHTML='';needHist(()=>{if(S.sel!==f.no||!$('stt'))return;const box=$('stt'),A=HIST.filter(h=>h[1]===f.no),R=A.filter(h=>h[0]>=back(30));let o='';
+ if(R.length){const c=R.map(h=>[h[0],late(h[1],h[0],h[5],h[7]),lateUp(h[1],h[0],h[4],h[6])]).filter(x=>x[1]!=null);
+  if(c.length){const a=Math.round(avg(c.map(x=>x[1]))),w=c.filter(x=>x[0]>=back(7)),ot=Math.round(c.filter(x=>x[1]<=15).length/c.length*100);
+   const ds=Array.from({length:14},(_,i)=>addDay(HIST[HIST.length-1][0],i-13)),mx=Math.max(30,...c.map(x=>x[1]));
+   o=`<h3>最近 30 天抵達表現</h3><div>平均<b>${dl(a)||'準時'}</b>，${ot}% 在 15 分內，共 ${c.length} 班有紀錄。${w.length?`近 7 天平均${dl(Math.round(avg(w.map(x=>x[1]))))||'準時'}。`:''}</div><div class="sb" role="img" aria-label="近 14 天每日抵達延誤">${ds.map(d=>{const x=c.find(y=>y[0]===d);return x?`<i class="${x[1]>15?'l':''}" style="height:${Math.max(3,x[1]/mx*54)}px" title="${dm(d)} ${dl(x[1])}"></i>`:`<i class="n" title="${dm(d)} 沒有紀錄"></i>`}).join('')}</div><small style="margin:0">近 14 天，紅色為晚超過 15 分，虛點為沒有紀錄。抵達時間以落地加約 ${tin(f.b)} 分滑行估計。</small>`}
+  else{const v=R.map(h=>h[7]).sort((a,b)=>a-b),md=v[v.length>>1],sp=v.map(x=>Math.abs(x-md)).sort((a,b)=>a-b)[Math.floor(v.length*.8)];o=`<h3>最近 30 天</h3><div>${R.length} 班有紀錄，通常 ${t5x(md,f.b)} 左右落地，八成班次在前後 ${sp} 分鐘內。</div><small style="margin:0">沒有這班的官方班表，所以不計算延誤。</small>`}}
+ if(S.ac){const L=HIST.filter(h=>h[2]===S.ac).slice(-12),td=S.lv?F.filter(x=>x.lv&&x.reg===S.ac&&!L.some(h=>h[0]===S.d&&h[1]===x.no)).map(x=>[S.d,x.no,x.reg,x.ty,x.a,x.b,x.lv.to?x.t0:null,null]):[];let rows='';const Q=[...L,...td];
+  for(let i=Q.length-1;i>=0;i--){const h=Q[i],p=Q[i-1],e=h[7]==null?null:late(h[1],h[0],h[5],h[7]),pe=p&&p[7]!=null?late(p[1],p[0],p[5],p[7]):null;let n='';
+   if(p&&p[7]!=null&&h[6]!=null&&p[5]===h[4]){const gp=(Date.parse(h[0])-Date.parse(p[0]))/6e4+h[6]-p[7],u=lateUp(h[1],h[0],h[4],h[6]);if(gp>0&&gp<300){n=pe>15&&u>15?`<em class="w">前一段晚 ${pe} 分到，這段晚 ${u} 分起飛</em>`:pe>15&&u!=null?`<em>前一段晚 ${pe} 分到，這段已追回</em>`:`<em>與前一段間隔 ${Math.round(gp)} 分</em>`}}
+   rows+=`<div class="leg"><span>${dm(h[0])}</span><b>${h[1]}</b><span>${AP[h[4]]?.[2]||h[4]} → ${AP[h[5]]?.[2]||h[5]}<br>${h[6]!=null?t5x(h[6],h[4]):'—'} 起飛，${h[7]!=null?t5x(h[7],h[5])+' 落地':'飛行中'}${e!=null?`，<span${dc(e)}>${dl(e)}</span>`:''}</span>${n}</div>`}
+  o+=`<h3>${S.ac} 最近的台日航班</h3>${rows||'<div>還沒有紀錄。</div>'}<small>只包含台灣與日本之間的航班；同一架飛機中間可能還飛了國內線或其他國家。</small>`}
+ box.innerHTML=o})}
+const t5x=(m,z)=>{m=((Math.round(m)+(AP[z]?.[3]-8||0)*60)%1440+1440)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)};
+function ontime(){needHist(()=>{const v=$('or').value,n=+$('op').value,A=HIST.filter(h=>h[4]+h[5]===v&&(n>900||h[0]>=back(n))),m={};for(const h of A){const x=late(h[1],h[0],h[5],h[7]);if(x!=null)(m[h[1]]??=[]).push(x)}
+ const L=Object.entries(m).map(([k,x])=>[k,x.length,x.sort((a,b)=>a-b)[x.length>>1],x.filter(y=>y<=15).length/x.length*100,Math.max(...x)]).sort((a,b)=>b[3]-a[3]||a[2]-b[2]);
+ $('otb').innerHTML='<tr><th>航班</th><th>班數</th><th>通常</th><th>15 分內</th><th>最晚</th></tr>'+L.map(x=>`<tr><td><button data-n="${x[0]}">${x[0]}</button> <small style="font-weight:400;color:var(--dim)">${schOf(x[0],HIST[HIST.length-1][0])?.[0]||''}</small></td><td>${x[1]}</td><td><span${dc(x[2])}>${dl(Math.round(x[2]))}</span></td><td>${Math.round(x[3])}%</td><td>${dl(x[4])}</td></tr>`).join('');
+ $('otn').textContent=`資料到 ${HIST[HIST.length-1][0].replaceAll('-','/')}。「通常」是中位數，不受少數大延誤影響。抵達時間由 ADS-B 落地時間加上約 ${tin(v.slice(3))} 分滑行估計，不是航空公司公布的數字；取消或沒收到訊號的班次不會計入。`})}
+// ---- 搜尋 ----
+const norm=x=>x.toUpperCase().replace(/[\s-]/g,'');
+function search(){const q=norm($('q').value),box=$('qr');if(!q){box.hidden=true;return}
+ const txt=f=>[f[0],f[1],f[2],AP[f[1]][2],AP[f[2]][2],AL[f[0].slice(0,2)][0]].join(' ').toUpperCase(),sc=f=>f[0]===q||f[0].slice(2)===q?0:f[0].startsWith(q)?1:2,ws=$('q').value.toUpperCase().split(/[\s→到-]+/).filter(Boolean);
+ const L=FL.filter(f=>f[0].includes(q)||ws.every(w=>txt(f).includes(w))).sort((a,b)=>sc(a)-sc(b)||FM.has(b[0])-FM.has(a[0])),reg=new Map();
+ for(const f of F)if(f.reg&&norm(f.reg).includes(q))reg.set(f.reg,f.no);
+ if(q.length>2&&window.HIST)for(let i=HIST.length-1;i>=0&&reg.size<6;i--){const h=HIST[i];if(norm(h[2]).includes(q)&&!reg.has(h[2]))reg.set(h[2],h[1])}
+ box.innerHTML=[...reg].slice(0,6).map(([k,n])=>`<button data-g="${k}" data-n="${n}"><b>${k}</b><span>${FM.has(n)&&FM.get(n).reg===k?'正在飛 '+n+' 的飛機':'最近飛 '+n}</span><small>看行程</small></button>`).join('')+L.slice(0,30).map(f=>{const x=FM.get(f[0]);return`<button data-n="${f[0]}"><b>${f[0]}</b><span>${AP[f[1]][2]} → ${AP[f[2]][2]}</span><small>${x?x.dp+' '+ST[state(x,S.t).s]:'看最近一次'}</small></button>`}).join('')||'<p>找不到符合的航班或飛機。只收錄台灣與日本之間的客運航班。</p>';
+ box.hidden=false}
+function choose(n,reg){S.ac=reg||'';$('qr').hidden=true;$('q').blur();const has=FM.has(n)&&(!reg||FM.get(n).reg===reg);if(has)S.sel=n;
+ if(!has){needHist(()=>{const h=HIST.filter(h=>(reg?h[2]===reg:h[1]===n)&&DAYS[h[0]]).pop();if(!h)return;S.lv=false;S.real=true;setLive(false);S.sel=h[1];S.wait=true;S.spd=60;$('spd').value=60;setPlay(true);setDay(h[0]);show()});return}
+ drawCard();board();show()}
+const show=()=>{if(mq.matches&&SH0===0)setSheet(1);$('shin').scrollTop=0};
+// ---- 關注 ----
+function eta(f){const s=state(f,S.t);if(s.s==='none')return['沒有訊號，班表 '+f.ar,null];if(f.lv){const t=f.t1+tin(f.b),x=late(f.no,S.d,f.b,f.t1);return s.s==='in'||s.s==='arr'?['已落地',x]:s.s==='out'?['滑行中',null]:['預估 '+t5x(t,f.b)+' 抵達',x]}
+ if(f.off)return[f.dp+' 起飛（班表）',null];if(f.day)return[s.s==='arr'||s.s==='in'?t5x(f.dn,f.b)+' 落地':s.s==='pre'?f.dp+' 起飛':ST[s.s]+'，'+t5x(f.dn,f.b)+' 落地',late(f.no,S.d,f.b,f.dn)];
+ return[s.s==='pre'?f.dp+' 起飛':s.s==='arr'?'已抵達':f.ar+' 抵達',null]}
+function pins(){const h=[...PIN].filter(n=>FI.has(n)).map(n=>{const f=FM.get(n),e=f?eta(f):['這天沒有紀錄',null];return`<button data-n="${n}" aria-current="${n===S.sel}"><b>★ ${n}</b> ${f?ST[state(f,S.t).s]:''}<small>${e[0]}${e[1]!=null?`，<span${dc(e[1])}>${dl(e[1])}</span>`:''}</small></button>`}).join('');if(pins.h!==h){pins.h=h;$('pins').innerHTML=h}}
+// ---- 手機面板：0 收合、1 半開、2 全開 ----
+let SH0=1;
+function setSheet(k){SH0=k;const m=mq.matches,sh=$('sheet');if(!m){OY=0;sh.style.removeProperty('--ty');size();return}const h=innerHeight-64,vis=[Math.min(146,h),Math.min(h,Math.round(innerHeight*.46)),h][k],ty=h-vis;sh.style.setProperty('--ty',ty+'px');document.body.style.setProperty('--vis',innerHeight-vis+'px');
+ const o=Math.round((k===2?innerHeight*.46:vis)/2);if(o!==OY){OY=o;size()}$('grab').setAttribute('aria-expanded',k>0)}
+{const gb=$('grab');let y0=null,t0=0,mv=0;gb.onpointerdown=e=>{gb.setPointerCapture(e.pointerId);y0=e.clientY;t0=parseFloat($('sheet').style.getPropertyValue('--ty'))||0;mv=0;$('sheet').classList.add('dg')};
+ gb.onpointermove=e=>{if(y0==null)return;mv=e.clientY-y0;$('sheet').style.setProperty('--ty',Math.max(0,Math.min(innerHeight-64-90,t0+mv))+'px')};
+ gb.onpointerup=gb.onpointercancel=()=>{if(y0==null)return;y0=null;$('sheet').classList.remove('dg');if(Math.abs(mv)>24)setSheet(Math.max(0,Math.min(2,SH0+(mv<0?1:-1)*(Math.abs(mv)>innerHeight*.45?2:1))));else setSheet(SH0)};
+ gb.onclick=()=>{if(Math.abs(mv)<6)setSheet(SH0===0?1:SH0===1?0:1)}}
+let wh=0;addEventListener('resize',()=>{if(mq.matches&&Math.abs(innerHeight-wh)<130&&document.activeElement===$('q'))return;wh=innerHeight;setSheet(SH0)});mq.addEventListener('change',()=>{setSheet(1);home()});
+const gsum=()=>{const f=FM.get(S.sel),h=f?`<b>${f.no}</b><span>${AP[f.a][2]} → ${AP[f.b][2]}</span><em>${S.lv&&f.lv?eta(f)[0]:ST[state(f,S.t).s]}</em>`:'<span>點地圖上的飛機，或往上拉看班表</span>';if(gsum.h!==h){gsum.h=h;$('gs').innerHTML=h}};
+function hud(f,s){if(!S.cock)return;$('h1').textContent=s.gs!=null?s.alt.toLocaleString()+' ft':'地面';$('h2').textContent=s.gs!=null?Math.round(s.gs/10)*10+' km/h':'—';const h=((head(f,s)/R%360)+360)%360;$('h3').textContent=String(Math.round(h)%360).padStart(3,'0')+'° '+['北','東北','東','東南','南','西南','西','西北'][Math.round(h/45)%8]}
+function live(){pins();gsum();const f=FM.get(S.sel);if(!f||!$('c0'))return;const s=state(f,S.t),air=s.gs!=null;hud(f,s);const l=Math.ceil(s.s==='pre'?f.t0-S.t:f.t1-S.t);
  const set=(i,v)=>{if($(i).textContent!==v)$(i).textContent=v};
- set('c0',ST[s.s]+(s.gap?'（推算）':''));if(f.lv){const a=Math.round((abs()-f.lv.p[f.lv.p.length-1][0])*60);set('dpx',f.lv.to?'實際起飛 '+clock(f.lv.to,f.a):(f.lv.bt>3||f.lv.v?'起飛時間沒有紀錄':'起飛時間查詢中'));set('arx',s.s==='in'?'已落地':s.s==='out'?'':'預估抵達 '+clock(abs()+f.t1-S.t,f.b));set('age',a<90?`訊號 ${a} 秒前`:`已 ${Math.round(a/60)} 分鐘沒有訊號`)}set('c1',s.s==='arr'||s.s==='none'?'—':(s.s==='pre'?'起飛前 ':'')+(l>=60?Math.floor(l/60)+' 小時 ':'')+l%60+' 分');set('c2',air?s.alt.toLocaleString()+' ft':'地面');set('c3',air?Math.round(s.gs/10)*10+' km/h':'—')}
-function board(){$('bd').innerHTML=F.filter(shown).map(f=>`<button class="r" data-n="${f.no}" aria-current="${f.no===S.sel}"><span class="no"><i style="background:${AL[f.al][1]}"></i>${f.no}</span><span>${TY[f.ty].n}${f.reg?`<small>${f.reg}</small>`:''}</span><span>${f.a} ${f.dp} → ${f.b} ${f.ar}${f.est?' <small>推估</small>':''}</span><span class="bar"><i style="left:${f.t0/14.4}%;width:${(f.t1-f.t0)/14.4}%;background:${AL[f.al][1]}"></i><u></u></span><span class="st"></span></button>`).join('')||'<p style="padding:16px 0">所有航班都被篩選隱藏了，點上方的機型或航空公司恢復顯示。</p>';tick()}
-function tick(){let n=0;for(const r of $('bd').querySelectorAll('.r')){const f=F.find(f=>f.no===r.dataset.n),s=state(f,S.t),e=r.querySelector('.st'),o=s.s!=='pre'&&s.s!=='arr'&&s.s!=='none';if(s.gs!=null)n++;if(e.textContent!==ST[s.s]){e.textContent=ST[s.s];e.className='st'+(o?' on':'')}r.querySelector('u').style.left=S.t/14.4+'%'}
+ set('c0',ST[s.s]+(s.gap?'（推算）':''));if(f.lv){const a=Math.round((abs()-f.lv.p[f.lv.p.length-1][0])*60);set('dpx',f.lv.to?'實際起飛 '+clock(f.lv.to,f.a):(f.lv.bt>3||f.lv.v?'起飛時間沒有紀錄':'起飛時間查詢中'));set('arx',s.s==='in'?'已落地':s.s==='out'?'':'預估抵達 '+clock(abs()+f.t1-S.t+tin(f.b),f.b));set('age',a<90?`訊號 ${a} 秒前`:`已 ${Math.round(a/60)} 分鐘沒有訊號`)}set('c1',s.s==='arr'||s.s==='none'?'—':(s.s==='pre'?'起飛前 ':'')+(l>=60?Math.floor(l/60)+' 小時 ':'')+l%60+' 分');set('c2',air?s.alt.toLocaleString()+' ft':'地面');set('c3',air?Math.round(s.gs/10)*10+' km/h':'—')}
+function board(){$('bd').innerHTML=F.filter(shown).sort((a,b)=>PIN.has(b.no)-PIN.has(a.no)).map(f=>`<button class="r" data-n="${f.no}" aria-current="${f.no===S.sel}"><span class="no"><i style="background:${AL[f.al][1]}"></i>${PIN.has(f.no)?'★ ':''}${f.no}</span><span>${TY[f.ty].n}${f.reg?`<small>${f.reg}</small>`:''}</span><span>${f.a} ${f.dp} → ${f.b} ${f.ar}${f.hab?' <small>平常</small>':f.est?' <small>推估</small>':''}</span><span class="bar"><i style="left:${f.t0/14.4}%;width:${(f.t1-f.t0)/14.4}%;background:${AL[f.al][1]}"></i><u></u></span><span class="st"></span></button>`).join('')||'<p style="padding:16px 0">所有航班都被篩選隱藏了，點上方的機型或航空公司恢復顯示。</p>';tick()}
+function tick(){let n=0;for(const r of $('bd').querySelectorAll('.r')){const f=FM.get(r.dataset.n),s=state(f,S.t),e=r.querySelector('.st'),o=s.s!=='pre'&&s.s!=='arr'&&s.s!=='none';if(s.gs!=null)n++;if(e.textContent!==ST[s.s]){e.textContent=ST[s.s];e.className='st'+(o?' on':'')}r.querySelector('u').style.left=S.t/14.4+'%'}
  $('clk').textContent=hm(S.t);const nx=F.find(f=>shown(f)&&f.t0>S.t),wd='日一二三四五六'[new Date(S.d+'T00:00Z').getUTCDay()],tx=`${S.d.replaceAll('-','/')}（${wd}）台灣時間，`+(n?`${n} 架飛行中`:nx?`下一班 ${nx.no}，${hm(nx.t0)} 出發`:'今日航班已結束'),[nd,nt]=twNow();$('nw').hidden=nd!==S.d;$('nw').style.left=nt/14.4+'%';if($('sub').textContent!==tx)$('sub').textContent=tx;
  if(document.activeElement!==$('t')||S.play)$('t').value=S.t;live()}
 function filters(){$('types').innerHTML=['788','789','781','333','320','32N'].map(k=>`<button data-k="${k}" aria-pressed="${!S.ht.includes(k)}">${svg(k,'#14708a')}<b>${TY[k].n}</b><span>${TY[k].L} × ${TY[k].S} m</span></button>`).join('');
- $('air').innerHTML=`<button class="chip" data-k="*"><b>${S.ha.length?'全選':'全部取消'}</b></button>`+Object.keys(AL).map(k=>`<button class="chip" data-k="${k}" aria-pressed="${!S.ha.includes(k)}"><i style="background:${AL[k][1]}"></i>${AL[k][0]}</button>`).join('')}
+ $('air').innerHTML=`<button class="chip" data-k="*"><b>${S.ha.length?'全選':'全部取消'}</b></button>`+Object.keys(AL).filter(k=>F.some(f=>f.al===k&&inRt(f))).map(k=>`<button class="chip" data-k="${k}" aria-pressed="${!S.ha.includes(k)}"><i style="background:${AL[k][1]}"></i>${AL[k][0]}</button>`).join('')}
 function setDay(d,keep){S.d=S.lv?d:S.real?near(d):clampD(d);for(const i of['t','play','spd','date','now'])$(i).disabled=S.lv;$('lvf').hidden=true;const D=$('date');D.min=S.real?DL[0]:MIN;D.max=S.real?DL[DL.length-1]:MAX;D.value=S.d;$('mode').value=S.lv?2:S.real?1:0;if(S.real)loadDay(S.d);
- build();if(S.lv){lvNote();drawCard();board();return}if(S.real){const w=$('warn'),n=F.length,gap=n?Math.round(Math.max(...F.map(f=>Math.max(...f.all.slice(1).map((q,i)=>q[0]-f.all[i][0]))))):0,miss=FL.map(f=>f[0]).filter(x=>!F.some(f=>f.no===x));w.hidden=false;
-  w.textContent=n?`重播 ${S.d.replaceAll('-','/')} 的 ADS-B 實際紀錄，共 ${n} 班。虛線為收不到訊號的推算段，最長 ${gap} 分鐘。`+(miss.length?`當天沒有完整紀錄：${miss.join('、')}。`:''):TRK[S.d]?.fail?'這一天的紀錄載入失敗，請檢查網路或改選其他日期。':'載入航跡中…';
-  if(n&&S.wait){S.wait=false;const f=F.find(f=>f.no===S.sel)||F.find(f=>f.no==='NH851')||F[0];S.sel=f.no;S.t=Math.max(0,f.t0+.01)}
+ build();filters();if(S.lv){lvNote();drawCard();board();return}if(S.real){const w=$('warn'),n=F.length,miss=[...CORE].filter(x=>!FM.has(x));w.hidden=false;
+  w.textContent=n?`重播 ${S.d.replaceAll('-','/')} 的 ADS-B 實際紀錄，共 ${n} 班${S.rt==='core'?`，目前顯示 ${F.filter(shown).length} 班`:''}。虛線為收不到訊號的推算段。`+(miss.length?`台北⇄羽田當天沒有完整紀錄：${miss.join('、')}。`:''):TRK[S.d]?.fail?'這一天的紀錄載入失敗，請檢查網路或改選其他日期。':'載入航跡中…';
+  if(n&&S.wait){S.wait=false;const f=FM.get(S.sel)||FM.get('NH851')||F.find(shown)||F[0];S.sel=f.no;S.t=Math.max(0,f.t0+.01)}
   drawCard();board();return}const e=S.d>=D0;$('warn').hidden=!e;$('warn').textContent=S.d<D1?'3/28 起為夏季班表，這一週的時刻皆為推估。':'夏季班表：只有 ANA 查得到 2027 年時刻，其他航空為推估。';drawCard();board()}
 const setLive=v=>{S.live=v;$('now').classList.toggle('on',v)};
 const setLv=()=>{S.real=false;S.lv=true;S.spd=1;$('spd').value=1;setPlay(true);S.live=true;const[d,t]=twNow();S.t=t;LV.first=true;loadTrail();setDay(d);poll()};
 const setReal=v=>{S.lv=false;S.real=v;if(v&&DL.length){setLive(false);S.wait=true;S.spd=60;$('spd').value=60;setPlay(true);setDay(DL[DL.length-1])}else goNow()};
 const goNow=()=>{S.real=S.lv=false;const[d,t]=twNow();S.t=t;S.spd=1;$('spd').value=1;setPlay(true);setDay(d);setLive(S.d===d)};
 const setPlay=p=>{S.play=p;if(!p)setLive(false);$('play').textContent=p?'暫停':'播放'};
-const setFol=v=>{S.fol=v;if(v){C.gd=3;C.gel=.42;C.off=2.5}else{home()}drawCard()};
-const pick=n=>{S.sel=S.sel===n?'':n;if(!S.sel&&S.fol){S.fol=false;home()}drawCard();board()};
+const setCock=v=>{if(v&&!is3()){if(!G)return;S.v3=true;dim()}S.cock=v;C.yaw=0;C.pit=-.06;S.fol=v;if(!v){C.gd=3;C.gel=.42;C.off=2.5;S.fol=true}if(v&&!S.sat){S.sat=true;S.cs=true;applySat()}$('hud').hidden=!v;document.body.classList.toggle('ck',v);if(v&&mq.matches)setSheet(0);drawCard()};
+const setFol=v=>{S.fol=v;if(S.cock){S.cock=false;if(S.cs){S.cs=false;S.sat=false;applySat()}$('hud').hidden=true;document.body.classList.remove('ck')}if(v){C.gd=3;C.gel=.42;C.off=2.5}else{home()}drawCard()};
+const pick=n=>{S.sel=S.sel===n?'':n;if(S.fol){setFol(false)}drawCard();board()};
 $('play').onclick=()=>setPlay(!S.play);
 $('t').oninput=e=>{setLive(false);S.t=Math.min(1439.9,+e.target.value);tick()};
 $('spd').onchange=e=>{S.spd=+e.target.value;if(S.spd!==1)setLive(false)};
 $('date').onchange=e=>{setLive(false);setDay(e.target.value||S.d)};
-$('now').onclick=goNow;$('many').onchange=async e=>{const f=[...e.target.files];e.target.value='';$('bm').textContent='處理中…';await bulk(f)};$('mode').onchange=e=>e.target.value==='2'?setLv():setReal(e.target.value==='1');if(LV.on)$('mode').insertAdjacentHTML('afterbegin','<option value="2">即時位置（ADS-B）</option>');$('lvf').onsubmit=e=>{e.preventDefault();const u=$('lvu').value.trim();if(!/^https?:\/\//.test(u))return;LV.url=u;LV.err='';LV.ok=0;try{localStorage.setItem('liveUrl',u)}catch{}lvNote();poll()};$('lvu').value=LV.url;
-const goPort=k=>{if(S.fol){S.fol=false;drawCard()}if(!S.sat){S.sat=true;applySat()}const[o,a]=AP[k],t=2*Math.tan(FOV/2),w=mq.matches?W:W-390;
- C.gd=.5;C.gel=.95;C.gaz=-.1;C.gx=LX(o)+(W-w)/2*C.gd*t/H;C.gz=LZ(a);view.k=W/.42/fit;base=fit*view.k;view.x=o+(W-w)/2/base;view.y=my(a)};
+$('now').onclick=goNow;$('many').onchange=async e=>{const f=[...e.target.files];e.target.value='';$('bm').textContent='處理中…';await bulk(f)};$('mode').onchange=e=>{LS.set('mode',e.target.value);e.target.value==='2'?setLv():setReal(e.target.value==='1')};if(LV.on)$('mode').insertAdjacentHTML('afterbegin','<option value="2">即時位置（ADS-B）</option>');$('lvf').onsubmit=e=>{e.preventDefault();const u=$('lvu').value.trim();if(!/^https?:\/\//.test(u))return;LV.url=u;LV.err='';LV.ok=0;try{localStorage.setItem('liveUrl',u)}catch{}lvNote();poll()};$('lvu').value=LV.url;
+const goPort=k=>{if(S.fol)setFol(false);if(!S.sat&&['TSA','TPE','HND'].includes(k)){S.sat=true;applySat()}const[o,a]=AP[k],t=2*Math.tan(FOV/2),w=mq.matches?W:W-390;
+ C.gd=.5*(mq.matches?H/450:1)*(['TSA','TPE','HND'].includes(k)?1:4);C.gel=.95;C.gaz=-.1;C.gx=LX(o)+(W-w)/2*C.gd*t/H;C.gz=LZ(a);view.k=W/.42/fit;base=fit*view.k;view.x=o+(W-w)/2/base;view.y=my(a)};
 $('go').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='*'){if(S.fol)setFol(false);else home()}else if(v)goPort(v)};
 $('tk').innerHTML=Array.from({length:9},(_,i)=>`<span style="left:${i*12.5}%">${pad(i*3)}:00</span>`).join('')+'<i id="nw" title="目前時間"></i>';
-$('bd').onclick=e=>{const r=e.target.closest('.r');if(r){const n=r.dataset.n;pick(n);$('bd').querySelector(`[data-n="${n}"]`)?.focus()}};
+const JP=[...new Set(FL.flatMap(f=>[f[1],f[2]]))],cnt=k=>FL.filter(f=>f[1]===k||f[2]===k).length,RTS=['core','all',...TWA.filter(k=>JP.includes(k)),...JP.filter(k=>!TWA.includes(k)).sort((a,b)=>cnt(b)-cnt(a))];
+$('rt').innerHTML=RTS.map(k=>`<option value="${k}">${k==='core'?'台北⇄羽田':k==='all'?'全部台日航班':AP[k][2]+' '+k}</option>`).join('');
+$('go').insertAdjacentHTML('beforeend',['TSA','TPE','HND',...RTS.slice(2).filter(k=>!['TSA','TPE','HND'].includes(k))].map(k=>`<option value="${k}">${AP[k][2]}</option>`).join('')+'<option value="*">回到全覽</option>');
+$('rt').onchange=e=>{S.rt=e.target.value;LS.set('rt',S.rt);if(S.fol)setFol(false);else home();if(FM.has(S.sel)&&!inRt(FM.get(S.sel))){S.sel='';drawCard()}filters();board();if(S.real||S.lv)S.lv?lvNote():setDay(S.d)};
+$('q').oninput=search;$('q').onfocus=()=>{if(mq.matches)setSheet(2);needHist(()=>{if($('q').value)search()});if($('q').value)search()};$('q').onkeydown=e=>{if(e.key==='Enter')$('qr').querySelector('button')?.click();if(e.key==='Escape')$('qr').hidden=true};
+$('qr').onclick=e=>{const b=e.target.closest('button');if(b){choose(b.dataset.n,b.dataset.g);if(mq.matches)setSheet(1)}};document.addEventListener('pointerdown',e=>{if(!e.target.closest('#fx'))$('qr').hidden=true});
+$('pins').onclick=e=>{const b=e.target.closest('button');if(b&&FM.has(b.dataset.n)){S.sel=b.dataset.n;drawCard();board()}};
+$('mn').onclick=()=>$('mn').setAttribute('aria-expanded',$('zoom').classList.toggle('op'));$('hx').onclick=()=>setFol(true);
+$('or').onchange=$('op').onchange=ontime;$('otb').onclick=e=>{const b=e.target.closest('button');if(b)choose(b.dataset.n)};new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){o.disconnect();ontime()}}).observe($('ot'));
+$('bd').onclick=e=>{const r=e.target.closest('.r');if(r){const n=r.dataset.n;pick(n);show();$('bd').querySelector(`[data-n="${n}"]`)?.focus({preventScroll:true})}};
 for(const[id,k]of[['types','ht'],['air','ha']])$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.k;S[k]=v==='*'?(S.ha.length?[]:Object.keys(AL)):S[k].includes(v)?S[k].filter(x=>x!==v):[...S[k],v];filters();board();$(id).querySelector(`[data-k="${v}"]`).focus()};
-const is3=()=>S.v3&&G,zm=(f,x,y)=>is3()?C.gd=Math.min(60,Math.max(S.fol?.3:.15,C.gd/f)):zoom(f,x,y);
+const is3=()=>S.v3&&G,zm=(f,x,y)=>is3()?C.gd=Math.min(104,Math.max(S.fol?.3:.15,C.gd/f)):zoom(f,x,y);
 $('zi').onclick=()=>zm(1.5);$('zo').onclick=()=>zm(1/1.5);$('zf').onclick=()=>{if(S.fol)setFol(false);else home()};
 const dim=()=>{$('gl').hidden=!is3();$('dim').textContent=is3()?'2D':'3D';$('rot').hidden=!is3();$('rot').setAttribute('aria-pressed',S.rot)};
-$('sat').onclick=()=>{S.sat=!S.sat;applySat()};
+$('sat').onclick=()=>{S.sat=!S.sat;LS.set('sat',S.sat);applySat()};
 $('rot').onclick=()=>{S.rot=!S.rot;dim()};
 $('dim').onclick=()=>{S.v3=!is3();if(S.v3&&!G)load3();dim()};
 cv.addEventListener('wheel',e=>{e.preventDefault();zm(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)},{passive:false});
 const pt=new Map();let moved=0;
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.offsetX,e.offsetY]);if(pt.size===1)moved=0};cv.oncontextmenu=e=>e.preventDefault();
-cv.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p)return;const n=[e.offsetX,e.offsetY];if(pt.size===2){const o=[...pt].find(([i])=>i!==e.pointerId)[1],d=(a)=>Math.hypot(a[0]-o[0],a[1]-o[1]);zm(d(n)/Math.max(1,d(p)),o[0],o[1]);if(is3())pan((n[0]-p[0])/2,(n[1]-p[1])/2);moved=99}else if(is3()){const x=n[0]-p[0],y=n[1]-p[1];moved+=Math.hypot(x,y);if(!S.fol&&!S.rot&&!e.shiftKey&&e.buttons!==2)pan(x,y);else{if(S.fol)C.off-=x*.006;else C.gaz-=x*.006;C.gel=Math.min(1.5,Math.max(.08,C.gel+y*.005))}}else{view.x-=(n[0]-p[0])/base;view.y+=(n[1]-p[1])/base;moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);if(S.fol&&moved>6)S.fol=false,drawCard();lim()}pt.set(e.pointerId,n)};
-cv.onpointerup=e=>{pt.delete(e.pointerId);if(moved<6){const h=hits.map(([n,x,y])=>[Math.hypot(x-e.offsetX,y-e.offsetY),n]).sort((a,b)=>a[0]-b[0])[0];if(h&&h[0]<32)pick(h[1])}};
+cv.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p)return;const n=[e.offsetX,e.offsetY];if(pt.size===2){const o=[...pt].find(([i])=>i!==e.pointerId)[1],d=(a)=>Math.hypot(a[0]-o[0],a[1]-o[1]);zm(d(n)/Math.max(1,d(p)),o[0],o[1]);if(is3())pan((n[0]-p[0])/2,(n[1]-p[1])/2);moved=99}else if(is3()&&S.cock){C.yaw=Math.max(-2.4,Math.min(2.4,C.yaw-(n[0]-p[0])*.005));C.pit=Math.max(-1,Math.min(.6,C.pit+(n[1]-p[1])*.004));moved=99}else if(is3()){const x=n[0]-p[0],y=n[1]-p[1];moved+=Math.hypot(x,y);if(!S.fol&&!S.rot&&!e.shiftKey&&e.buttons!==2)pan(x,y);else{if(S.fol)C.off-=x*.006;else C.gaz-=x*.006;C.gel=Math.min(1.5,Math.max(.08,C.gel+y*.005))}}else{view.x-=(n[0]-p[0])/base;view.y+=(n[1]-p[1])/base;moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);if(S.fol&&moved>6)S.fol=false,drawCard();lim()}pt.set(e.pointerId,n)};
+cv.onpointerup=e=>{pt.delete(e.pointerId);if(moved<6){const h=hits.map(([n,x,y])=>[Math.hypot(x-e.offsetX,y-e.offsetY),n]).sort((a,b)=>a[0]-b[0])[0];if(h&&h[0]<32){pick(h[1]);if(S.sel)show()}}};
 cv.onpointercancel=e=>pt.delete(e.pointerId);
 
 // ---- 主迴圈 ----
@@ -517,7 +649,7 @@ function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;
  if(S.live){const[d,t]=twNow();S.t=t;if(d!==S.d&&(S.lv||d<=MAX))setDay(d)}
  else if(S.play){S.t+=dt*S.spd/60;if(S.t>=1440){if(S.d>=(S.real?DL[DL.length-1]:MAX)){S.t=1439.9;setPlay(false)}else{S.t-=1440;setDay(addDay(S.d,1))}}}
  is3()?G.draw(dt):draw();if(n-lt>120){lt=n;tick()}requestAnimationFrame(loop)}
-function start(d){if(d&&d.d)Object.assign(S,d);$('spd').value=S.spd;setPlay(true);filters();size();if(S.lv&&LV.on)setLv();else if(S.live)goNow();else setDay(S.d);if(!d?.d){S.sel=(F.find(f=>S.t>=f.t0&&S.t<f.t1)||F.find(f=>f.t0>S.t)||F[0]).no;drawCard();board()}const ro=new ResizeObserver(size);ro.observe(cv);requestAnimationFrame(n=>{last=n;loop(n)});dim();if(S.v3)load3();applySat()}
+function start(d){if(d&&d.d)Object.assign(S,d);$('spd').value=S.spd;setPlay(true);S.cock=false;S.ac='';if(!d?.d){S.rt=LS.get('rt','core');if(!RTS.includes(S.rt))S.rt='core';S.sat=LS.get('sat',false)}$('rt').value=S.rt;const md=d?.d?null:LS.get('mode',LV.on&&LV.url?'2':'0');filters();setSheet(1);size();home();if(S.lv&&LV.on||md==='2'&&LV.on)setLv();else if(md==='1'&&DL.length)setReal(true);else if(S.live)goNow();else setDay(S.d);if(!d?.d){const V=F.filter(shown),E=V.length?V:F;if(E.length&&!FM.has(S.sel))S.sel=(E.find(f=>f.lv)||E.find(f=>S.t>=f.t0&&S.t<f.t1)||E.find(f=>f.t0>S.t)||E[0]).no;drawCard();board()}const ro=new ResizeObserver(size);ro.observe(cv);requestAnimationFrame(n=>{last=n;loop(n)});dim();if(S.v3)load3();applySat()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({...S}));hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script></body></html>
