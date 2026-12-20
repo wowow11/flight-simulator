@@ -24,7 +24,7 @@ h1,h2,p{margin:0}h2{font-size:22px;line-height:1.2}
 h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 #clk{font-size:clamp(40px,7vw,64px);font-weight:700;line-height:1.05}
 #zoom{position:absolute;right:16px;top:14px;display:grid;gap:6px}
-#zoom .tg{opacity:1}#zoom .tg[aria-pressed=true]{background:#c2185b;color:#fff}#zoom #rot[hidden]{display:none}
+#zoom .tg{opacity:1}#zoom .tg[aria-pressed=true]{background:#c2185b;color:#fff}#zoom #rot[hidden]{display:none}#zoom #np{padding:0}#np svg{display:block}.ck #zoom #np{display:none}
 #zoom button{width:44px;height:44px;border:0;border-radius:6px;background:#fff;color:#10272f;font-size:20px;font-weight:700;line-height:1}
 #card{background:#fff;color:#10272f;padding:14px 16px;position:absolute;right:72px;bottom:16px;max-height:calc(100% - 28px);overflow-y:auto;width:300px;border-radius:8px}
 #card h2{display:flex;justify-content:space-between;align-items:center}
@@ -47,7 +47,7 @@ h1{font-size:clamp(20px,3vw,28px);line-height:1.1}
 html,body{height:100%;overflow:hidden}
 #map{position:fixed;inset:0;height:auto}
 #ttl{left:12px;top:calc(10px + env(safe-area-inset-top));right:76px}#ttl h1{font-size:15px;font-weight:500}#clk{font-size:36px}#sub{font-size:14px;line-height:1.35}
-#zoom{right:10px;top:calc(10px + env(safe-area-inset-top))}#mn{display:block}#zoom:not(.op) button:not(#mn):not(#zf){display:none}
+#zoom{right:10px;top:calc(10px + env(safe-area-inset-top))}#mn{display:block}#zoom:not(.op) button:not(#mn):not(#zf):not(#np){display:none}
 #att{bottom:auto;top:calc(var(--vis,60vh) - 24px);left:10px;max-width:calc(100% - 20px);font-size:13px}#sub{max-width:210px}
 #hud{bottom:auto;top:calc(var(--vis,60vh) - 78px);gap:12px;padding:6px 6px 6px 12px}#hud b{font-size:17px}
 #sheet{position:fixed;left:0;right:0;bottom:0;height:calc(100% - 64px);transform:translateY(var(--ty,50%));transition:transform .25s;background:var(--bg);border-radius:14px 14px 0 0;box-shadow:0 -2px 14px #0005;display:flex;flex-direction:column}
@@ -58,7 +58,7 @@ html,body{height:100%;overflow:hidden}
 </style>
 <section id="map" aria-label="航班地圖"><canvas id="gl" hidden aria-hidden="true"></canvas><canvas id="cv" role="img" aria-label="台灣與日本地圖，飛機依班表移動"></canvas>
 <div id="ttl"><h1>台日航班模擬器</h1><div id="clk">--:--</div><div id="sub"></div></div>
-<div id="zoom"><button id="mn" aria-label="地圖選項" aria-expanded="false" style="font-size:15px">圖層</button><button id="dim" style="font-size:16px" aria-label="切換 2D 或 3D">3D</button><button id="sat" class="tg" style="font-size:14px" aria-pressed="false" title="切換地形圖或衛星影像">衛星</button><button id="rot" class="tg" style="font-size:14px" aria-pressed="false" title="開啟後，拖曳會旋轉視角">旋轉</button><button id="zi" aria-label="放大">+</button><button id="zo" aria-label="縮小">−</button><button id="zf" aria-label="回到全覽" title="回到全覽">⌂</button></div>
+<div id="zoom"><button id="mn" aria-label="地圖選項" aria-expanded="false" style="font-size:15px">圖層</button><button id="dim" style="font-size:16px" aria-label="切換 2D 或 3D">3D</button><button id="np" aria-label="指北：轉回北方朝上" title="紅針指向北方，按一下轉回北方朝上"><svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"><text x="22" y="11" text-anchor="middle" font-size="11" font-weight="700" fill="#10272f">N</text><path d="M22 13 27.5 26H16.5z" fill="#d3202f"/><path d="M22 39 27.5 26H16.5z" fill="#8fa3aa"/></svg></button><button id="sat" class="tg" style="font-size:14px" aria-pressed="false" title="切換地形圖或衛星影像">衛星</button><button id="rot" class="tg" style="font-size:14px" aria-pressed="false" title="開啟後，拖曳會旋轉視角">旋轉</button><button id="zi" aria-label="放大">+</button><button id="zo" aria-label="縮小">−</button><button id="zf" aria-label="回到全覽" title="回到全覽">⌂</button></div>
 <small id="att" hidden>影像：NASA Blue Marble；機場周邊 <a href="https://s2maps.eu">Sentinel-2 cloudless</a>, EOX</small><div id="hud" hidden><div><small>高度</small><b id="h1"></b></div><div><small>地速</small><b id="h2"></b></div><div><small>航向</small><b id="h3"></b></div><button id="hx">離開駕駛艙</button></div></section>
 <div id="sheet"><button id="grab" aria-label="展開或收合面板"><div id="gs"></div></button><div id="shin">
 <style>
@@ -670,6 +670,7 @@ $('or').onchange=$('op').onchange=ontime;$('otb').onclick=e=>{const b=e.target.c
 $('bd').onclick=e=>{const r=e.target.closest('.r');if(r){const n=r.dataset.n;pick(n);show();$('bd').querySelector(`[data-n="${n}"]`)?.focus({preventScroll:true})}};
 for(const[id,k]of[['types','ht'],['air','ha']])$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.k;S[k]=v==='*'?(S.ha.length?[]:Object.keys(AL)):S[k].includes(v)?S[k].filter(x=>x!==v):[...S[k],v];filters();board();$(id).querySelector(`[data-k="${v}"]`).focus()};
 const is3=()=>S.v3&&G,zm=(f,x,y)=>is3()?C.gd=Math.min(104,Math.max(S.fol?.3:.08,C.gd/f)):zoom(f,x,y);
+$('np').onclick=()=>{const x=Math.atan2(Math.sin(C.gaz),Math.cos(C.gaz));if(S.fol)C.off-=x;else C.gaz=0};
 $('zi').onclick=()=>zm(1.5);$('zo').onclick=()=>zm(1/1.5);$('zf').onclick=()=>{if(S.fol)setFol(false);else home()};
 const dim=()=>{$('gl').hidden=!is3();$('dim').textContent=is3()?'2D':'3D';$('rot').hidden=!is3();$('rot').setAttribute('aria-pressed',S.rot)};
 $('sat').onclick=()=>{S.sat=!S.sat;LS.set('sat',S.sat);applySat()};
@@ -687,7 +688,7 @@ let last=0,lt=0;
 function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;
  if(S.live){const[d,t]=twNow();S.t=t;if(d!==S.d&&(S.lv||d<=MAX))setDay(d)}
  else if(S.play){S.t+=dt*S.spd/60;if(S.t>=1440){if(S.d>=(S.real?DL[DL.length-1]:MAX)){S.t=1439.9;setPlay(false)}else{S.t-=1440;setDay(addDay(S.d,1))}}}
- is3()?G.draw(dt):draw();if(n-lt>120){lt=n;tick()}requestAnimationFrame(loop)}
+ is3()?G.draw(dt):draw();$('np').firstElementChild.style.transform=`rotate(${is3()?C.az/R:0}deg)`;if(n-lt>120){lt=n;tick()}requestAnimationFrame(loop)}
 function start(d){if(d&&d.d)Object.assign(S,d);$('spd').value=S.spd;setPlay(true);S.cock=false;S.ac='';if(!d?.d){S.bz=LS.get('bz',true);S.ml=LS.get('ml',true);S.rt=LS.get('rt','core');if(!RTS.includes(S.rt))S.rt='core';if(S.rt==='all'){const q=LS.get('ft',['','']);S.fr=APS.includes(q[0])?q[0]:'';S.to=APS.includes(q[1])?q[1]:''}S.sat=LS.get('sat',false)}ftSync();const md=d?.d?null:LS.get('mode',LV.on&&LV.url?'2':'0');filters();setSheet(1);size();home();if(S.lv&&LV.on||md==='2'&&LV.on)setLv();else if(md==='1'&&DL.length)setReal(true);else if(S.live)goNow();else setDay(S.d);if(!d?.d){const V=F.filter(shown),E=V.length?V:F;if(E.length&&!FM.has(S.sel))S.sel=(E.find(f=>f.lv)||E.find(f=>S.t>=f.t0&&S.t<f.t1)||E.find(f=>f.t0>S.t)||E[0]).no;drawCard();board()}const ro=new ResizeObserver(size);ro.observe(cv);requestAnimationFrame(n=>{last=n;loop(n)});dim();if(S.v3)load3();applySat()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({...S}));hot?.ready?hot.ready(start):start(hot?.data);
 }

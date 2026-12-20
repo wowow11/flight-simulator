@@ -12,7 +12,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visi
 #ttl{position:fixed;left:16px;top:calc(12px + env(safe-area-inset-top));pointer-events:none;text-shadow:0 1px 6px #000;max-width:min(440px,60vw)}
 h1{margin:0;font-size:26px;line-height:1.15}#sub{font-size:15px;line-height:1.4}#sub b{font-size:18px}
 #nav{position:fixed;right:16px;top:calc(12px + env(safe-area-inset-top));display:grid;gap:6px;justify-items:end}
-#nav a,#nav button{height:44px;min-width:44px;padding:0 12px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700;display:grid;place-items:center;text-decoration:none;font-size:15px}#nav button{width:44px;padding:0;font-size:20px}#nav #b3[aria-pressed=true]{background:#c2185b;color:#fff}
+#nav a,#nav button{height:44px;min-width:44px;padding:0 12px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700;display:grid;place-items:center;text-decoration:none;font-size:15px}#nav button{width:44px;padding:0;font-size:20px}#np svg{display:block}#nav #b3[aria-pressed=true]{background:#c2185b;color:#fff}
 #pn{position:fixed;left:16px;bottom:16px;width:360px;max-height:min(68vh,640px);display:flex;flex-direction:column;background:var(--panel);border-radius:10px;overflow:hidden}
 #hd{padding:10px 12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
 #hd input,#hd select{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:100%;font-size:16px}.rw{display:flex;gap:8px}
@@ -30,7 +30,7 @@ h1{margin:0;font-size:26px;line-height:1.15}#sub{font-size:15px;line-height:1.4}
 </style></head><body>
 <canvas id="gl"></canvas><canvas id="cv" aria-label="地球儀，可拖曳轉動"></canvas>
 <div id="ttl"><h1 id="h1">地球儀</h1><div id="sub" aria-live="polite">連線中…</div></div>
-<div id="nav"><a href="./">← 台日航班</a><button id="b3" aria-pressed="true" aria-label="立體顯示" style="font-size:15px">3D</button><button id="zi" aria-label="拉近">+</button><button id="zo" aria-label="拉遠">−</button><button id="zh" aria-label="回到東亞">⌂</button></div>
+<div id="nav"><a href="./">← 台日航班</a><button id="np" aria-label="指北：轉回北方朝上" title="紅針指向北方，按一下轉回北方朝上"><svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"><text x="22" y="11" text-anchor="middle" font-size="11" font-weight="700" fill="#10272f">N</text><path d="M22 13 27.5 26H16.5z" fill="#d3202f"/><path d="M22 39 27.5 26H16.5z" fill="#8fa3aa"/></svg></button><button id="b3" aria-pressed="true" aria-label="立體顯示" style="font-size:15px">3D</button><button id="zi" aria-label="拉近">+</button><button id="zo" aria-label="拉遠">−</button><button id="zh" aria-label="回到東亞">⌂</button></div>
 <section id="pn" aria-label="軍機清單"><button id="pk" aria-expanded="true"></button><div id="hd"><div class="rw"><select id="md" aria-label="模式"><option value="0">現在</option><option value="1">歷史航跡</option></select><input id="dt" type="date" aria-label="日期（台灣）" hidden><select id="co" aria-label="軍機登記國"></select></div><div id="tl" hidden><input id="tr" type="range" min="0" max="1439" step="1" aria-label="台灣時間"><div class="rw"><button id="pl">播放</button><select id="sp" aria-label="播放速度"><option value="60">60 倍</option><option value="300" selected>300 倍</option><option value="900">900 倍</option></select></div></div><input id="q" type="search" placeholder="搜尋航班、呼號、機型或城市" aria-label="搜尋航班、呼號、機型或城市" autocomplete="off"><div id="ch"></div></div><div id="ls"></div></section>
 <section id="cd" hidden></section>
 <div id="at">航機資料：adsb.lol（ODbL）　影像：NASA Blue Marble／GIBS　國界：Natural Earth　地形：ITU-R P.1511</div>
@@ -213,7 +213,8 @@ const _m=new T.Matrix4(),_c=new T.Color(),_g=new T.Color('#5b6a70');
 function frame3(A,c){for(const k in M3)M3[k].n=0;if(D3)for(const{L,p,r,px}of A){const q=M3[cls(L)],i=q.n;if(i>=500)continue;const n=vec(p[0],p[1]),e=new T.Vector3(n.z,0,-n.x).normalize(),u=new T.Vector3().crossVectors(n,e),t=(L.tr||0)*R,f=u.multiplyScalar(Math.cos(t)).addScaledVector(e,Math.sin(t)),x=new T.Vector3().crossVectors(f,n),P=n.clone().multiplyScalar(r),z=px*2*Math.tan(20*R)*P.distanceTo(c)/H/q.L;
   _m.makeBasis(x.multiplyScalar(z),n.multiplyScalar(z),f.multiplyScalar(-z));_m.setPosition(P);q.m.setMatrixAt(i,_m);_c.set(CT[L.k][1]);const old=now()-L.t>120;if(old)_c.lerp(_g,.75);else if(L.fl&&L.est&&!L.live)_c.multiplyScalar(.8);if(L===S.sel)_c.set('#ff6fa8');q.m.setColorAt(i,_c);q.n++}
  for(const k in M3){const q=M3[k];q.m.count=q.n;q.m.visible=q.n>0;q.m.instanceMatrix.needsUpdate=true;if(q.m.instanceColor)q.m.instanceColor.needsUpdate=true}}
-function draw(){const pt=tilt(),dd=V.d-1,n=vec(V.o,V.a),ee=new T.Vector3(n.z,0,-n.x).normalize(),nn=new T.Vector3().crossVectors(n,ee),hd=nn.clone().multiplyScalar(Math.cos(V.b*R)).addScaledVector(ee,Math.sin(V.b*R)),tg=n.clone().multiplyScalar(1+V.h),c=tg.clone().addScaledVector(n,Math.cos(pt)*dd).addScaledVector(hd,-Math.sin(pt)*dd);
+const nps=$('np').firstElementChild;
+function draw(){nps.style.transform=`rotate(${-V.b}deg)`;const pt=tilt(),dd=V.d-1,n=vec(V.o,V.a),ee=new T.Vector3(n.z,0,-n.x).normalize(),nn=new T.Vector3().crossVectors(n,ee),hd=nn.clone().multiplyScalar(Math.cos(V.b*R)).addScaledVector(ee,Math.sin(V.b*R)),tg=n.clone().multiplyScalar(1+V.h),c=tg.clone().addScaledVector(n,Math.cos(pt)*dd).addScaledVector(hd,-Math.sin(pt)*dd);
  cam.position.copy(c);cam.up.copy(hd).multiplyScalar(Math.cos(pt)).addScaledVector(n,Math.sin(pt));cam.lookAt(tg);const nr=Math.max(.004,dd*.06);if(Math.abs(cam.near-nr)>nr*.05){cam.near=nr;cam.updateProjectionMatrix()}cam.updateMatrixWorld();
  XF=.35+.65*Math.max(0,Math.min(1,(V.d-1.06)/.7));U.hs.value=HS*XF;detail();
  const K=D3?Math.max(0,Math.min(1,(2.6-V.d)/.9)):0;U.K.value=K;patch.visible=K>0;ball.scale.setScalar(K>0?.9985:1);if(K>0){U.cN.value.copy(n);U.cE.value.copy(ee);U.cU.value.copy(nn);const hz=Math.acos(Math.min(1,1/c.length()))*1.15+pt*.35;U.hf.value=Math.min(1.6,Math.tan(Math.min(1.02,hz)))}
@@ -232,7 +233,7 @@ function draw(){const pt=tilt(),dd=V.d-1,n=vec(V.o,V.a),ee=new T.Vector3(n.z,0,-
  g.font='500 13px "Noto Sans TC",sans-serif';for(const[n,o,a]of LB){const s=pr(o,a);if(!s)continue;const w=g.measureText(n).width+6;if(free(s[0]-w/2,s[1],w,16)){g.globalAlpha=.8;txt(n,s[0],s[1],'#e6eff0','center');g.globalAlpha=1;bx.push([s[0]-w/2,s[1],w,16])}}}
 // ---- 操作 ----
 const pt=new Map();let mv=0,pin=0,tw=0,tm=0,tq=0;const cl=()=>{if(Math.abs(V.a)>90){V.a=Math.sign(V.a)*180-V.a;V.o+=180;V.b=(V.b+180)%360}V.o=(V.o+540)%360-180},zm=f=>{V.td=1+Math.max(.05,Math.min(6,(V.td-1)/f));dirty=true};
-const cv=$('cv');cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);mv=0;V.to=null};
+const cv=$('cv');cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);V.nt=0;pt.set(e.pointerId,[e.clientX,e.clientY]);mv=0;V.to=null};
 cv.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p){const h=near(e);cv.style.cursor=h?'pointer':'grab';return}const x=e.clientX-p[0],y=e.clientY-p[1];
  if(e.pointerType==='mouse'&&(e.buttons&2||e.ctrlKey)){mv=99;V.b=(V.b-x*.3+360)%360;V.p=Math.max(0,Math.min(72,V.p-y*.25));p[0]=e.clientX;p[1]=e.clientY;dirty=true;return}
  if(pt.size===1){mv+=Math.hypot(x,y);if(mv>5){const k=2*Math.tan(20*R)*(V.d-1)/H/R,y2=y/Math.max(.35,Math.cos(tilt())),cb=Math.cos(V.b*R),sb=Math.sin(V.b*R);V.o-=(x*cb-y2*sb)*k/Math.max(.25,Math.cos(V.a*R));V.a+=(y2*cb+x*sb)*k;cl();if(S.fol){S.fol=false;card()}}}
@@ -241,6 +242,7 @@ const near=e=>{let b=null,m=24;for(const[L,x,y]of hit){const d=Math.hypot(e.clie
 cv.onpointerup=cv.onpointercancel=e=>{if(e.type==='pointerup'&&mv<6&&pt.size===1){const L=near(e);if(L)pick(L);else if(S.sel){S.sel=null;S.fol=false;ui()}}pt.delete(e.pointerId);pin=0;tq=0};cv.oncontextmenu=e=>e.preventDefault();
 cv.addEventListener('wheel',e=>{e.preventDefault();zm(Math.exp(-e.deltaY*.0015))},{passive:false});
 $('b3').setAttribute('aria-pressed',D3);$('b3').onclick=()=>{D3=!D3;LS.set('g-3d',D3);$('b3').setAttribute('aria-pressed',D3);V.td=fitD();V.b=0;V.p=58;dirty=true};
+$('np').onclick=()=>{V.nt=1;dirty=true};
 $('zi').onclick=()=>zm(1.5);$('zo').onclick=()=>zm(1/1.5);$('zh').onclick=()=>{S.fol=false;V.to=[HOME.o,HOME.a];V.td=fitD();V.b=0;V.p=58;card();dirty=true};
 addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;const k=(V.d-1)*12,m={ArrowLeft:[-k,0],ArrowRight:[k,0],ArrowUp:[0,k],ArrowDown:[0,-k]}[e.key];if(m){V.to=null;V.o+=m[0];V.a+=m[1];cl();dirty=true;e.preventDefault()}});
 addEventListener('resize',size);
@@ -249,6 +251,7 @@ let last=0,ls=0;function loop(ts){requestAnimationFrame(loop);const dt=Math.min(
  const G=S.fol&&S.sel?pos(S.sel):V.to;if(G){const x=((G[0]-V.o)+540)%360-180,y=G[1]-V.a,k=Math.min(1,dt*5);if(Math.abs(x)+Math.abs(y)>.005){V.o+=x*k;V.a+=y*k;cl();dirty=true}else if(!S.fol)V.to=null}
  if(S.hist&&S.play){const z=utc($('dt').value)-28800;S.ht+=dt*$('sp').value;if(S.ht>=z+DAY){S.ht=z+DAY-60;S.play=false;pb()}$('tr').value=(S.ht-z)/60;dirty=true}
  {const q=S.fol&&S.sel&&D3?air(S.sel.alt)*Math.min(1,1.2/V.d):0;if(Math.abs(q-V.h)>1e-5){V.h+=(q-V.h)*Math.min(1,dt*4);dirty=true}}
+ if(V.nt){const x=(V.b+540)%360-180;V.b=Math.abs(x)<.3?(V.nt=0):(x*Math.exp(-dt*7)+360)%360;dirty=true}
  if(dirty||ts-ls>(V.d<1.4?60:400)){ls=ts;dirty=false;draw()}}
 size();V.d=V.td=fitD();sun();setInterval(sun,6e4);ui();if(innerWidth<=800)$('pn').classList.add('c'),ui();requestAnimationFrame(loop);document.fonts?.ready.then(()=>{dirty=true});
 poll();setInterval(()=>{if(!document.hidden&&!S.hist)poll()},3e4);plan();shapes();setInterval(plan,6e4);setInterval(()=>{if(S.hist&&S.play)ui();else{note();card()}},1e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!S.hist&&now()-S.ok>30)poll()});
