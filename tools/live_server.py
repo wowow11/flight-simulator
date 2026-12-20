@@ -30,6 +30,10 @@ def want(c):
 lock, cache = threading.Lock(), {'t': 0, 'body': b''}
 
 
+# 公務機：只取機型與位置，不含機號、呼號；停在地面的不列。軍機：呼號、機型與位置，直升機不列
+JETS = set('GLF4 GLF5 GLF6 GA5C GA6C GA7C GA8C G280 GLEX GL5T GL7T CL30 CL35 CL60 FA7X FA8X FA6X F900 F2TH C25A C25B C25C C25M C510 C525 C56X C560 C680 C68A C700 C750 E50P E55P E545 E550 E35L LJ45 LJ60 LJ75 H25B HDJT PC24 BE40'.split())
+
+
 def query(p):
     q = urllib.request.Request('https://api.adsb.lol/v2/lat/%s/lon/%s/dist/250' % p,
                                headers={'User-Agent': 'flight-simulator (personal, non-commercial)'})
@@ -40,11 +44,21 @@ def query(p):
 def live():
     with lock:
         if time.time() - cache['t'] > TTL:
-            out, fail = {}, 0
+            out, biz, mil, fail = {}, {}, {}, 0
             for p in POINTS:
                 try:
                     for x in query(p):
-                        if want(x.get('flight')) and x.get('lat') is not None:
+                        if x.get('dbFlags', 0) & 1 and x.get('lat') is not None:
+                            age = x.get('seen_pos', 0)
+                            if x.get('category') != 'A7' and age < 60 and (x['hex'] not in mil or age < mil[x['hex']]['age']):
+                                mil[x['hex']] = {'f': '' if x.get('t') in JETS else x.get('flight', '').strip(), 't': x.get('t', ''), 'lat': round(x['lat'], 3), 'lon': round(x['lon'], 3), 'alt': x.get('alt_baro', 0),
+                                                 'gs': round(x.get('gs', 0)), 'trk': round(x.get('track', x.get('true_heading', 0))), 'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
+                        elif x.get('t') in JETS and x.get('lat') is not None:
+                            age = x.get('seen_pos', 0)
+                            if x.get('alt_baro') != 'ground' and age < 60 and (x['hex'] not in biz or age < biz[x['hex']]['age']):
+                                biz[x['hex']] = {'t': x['t'], 'lat': round(x['lat'], 3), 'lon': round(x['lon'], 3), 'alt': x.get('alt_baro', 0), 'gs': round(x.get('gs', 0)),
+                                                 'trk': round(x.get('track', x.get('true_heading', 0))), 'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
+                        elif want(x.get('flight')) and x.get('lat') is not None:
                             age = x.get('seen_pos', 0)
                             if x['hex'] not in out or age < out[x['hex']]['age']:
                                 out[x['hex']] = {'h': x['hex'], 'f': x['flight'].strip(), 'r': x.get('r', ''), 't': x.get('t', ''), 'lat': x['lat'], 'lon': x['lon'],
@@ -55,7 +69,7 @@ def live():
                     print('查詢失敗：', e)
             if fail == len(POINTS):
                 return None
-            cache.update(t=time.time(), body=json.dumps({'ac': list(out.values())}).encode())
+            cache.update(t=time.time(), body=json.dumps({'v': 5, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values())}).encode())
         return cache['body']
 
 
