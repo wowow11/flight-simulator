@@ -4,6 +4,7 @@
   css.textContent = `#mr{position:fixed;z-index:30;background:#fff;color:#10272f;border-radius:10px;box-shadow:0 6px 24px #0007;padding:6px;min-width:230px;max-height:80vh;overflow:auto;color-scheme:light}#mr[hidden]{display:none}
 #mr button,#mr a{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:0;border-radius:6px;background:none;color:inherit;font:700 16px/1.35 Barlow,"Noto Sans TC",sans-serif;text-align:start;text-decoration:none;cursor:pointer}#mr button:hover,#mr a:hover{background:#e9f1f2}#mr small{display:block;font-weight:400;font-size:13px;color:#50666e}#mr span{flex:1}#mr em{font-style:normal;font-size:13px;padding:2px 8px;border-radius:10px;background:#dde6e8;color:#33484f}#mr [aria-checked=true] em{background:#c2185b;color:#fff}
 #dg{border:0;border-radius:12px;padding:18px 20px;width:min(440px,calc(100vw - 24px));max-height:86vh;overflow:auto;color:#10272f;background:#fff;color-scheme:light;font:16px/1.5 Barlow,"Noto Sans TC",sans-serif}#dg::backdrop{background:#000a}#dg h2{margin:0 0 8px;font-size:20px}#dg table{width:100%;border-collapse:collapse}#dg th,#dg td{text-align:start;padding:6px 0;border-bottom:1px solid #dde6e8;vertical-align:top;font-weight:400}#dg td:last-child{font-weight:700;text-align:end}#dg .bad{color:#b3261e}#dg p{margin:10px 0;font-size:15px}#dg button{height:44px;padding:0 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:16px;margin-top:8px;cursor:pointer}
+.acp{display:flex;gap:12px;align-items:center;margin:8px 0;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif;color:#50666e}.acp img{display:block;width:120px;height:80px;object-fit:cover;border-radius:6px;background:#dde6e8}.acp a{color:#c2185b;font-weight:700}.acp a.j{display:inline-block;padding:4px 0}.acp:has(img)+svg{display:none!important}
 #ts{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#10272f;color:#fff;padding:10px 16px;border-radius:8px;font:500 15px/1.4 Barlow,"Noto Sans TC",sans-serif;box-shadow:0 4px 16px #0008;max-width:calc(100vw - 32px);width:max-content}#ts[hidden]{display:none}#ts button{margin-inline-start:12px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700;min-height:36px;padding:0 12px;cursor:pointer}`;
   document.head.append(css);
   const el = (t, i) => { const e = document.createElement(t); e.id = i; e.hidden = t !== 'dialog'; document.body.append(e); return e; };
@@ -53,5 +54,21 @@
     } catch { p.textContent = navigator.onLine === false ? '目前沒有網路。' : '連不上轉接站，請稍後再試。'; }
     rest();
   };
-  window.MORE = { open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
+  // 客機照片：縮圖直接由 Airport-Data.com 顯示並註明攝影者；JetPhotos 只放連結，不取用照片
+  const pics = new Map();
+  const photo = (box, reg, url) => {
+    if (!box || !/^[A-Z0-9][A-Z0-9-]{3,7}$/.test(reg || '')) return;
+    const A = (t, h, c) => { const a = document.createElement('a'); a.href = h; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; if (c) a.className = c; return a; };
+    const draw = d => {
+      box.className = 'acp'; const t = document.createElement('div');
+      if (d && d.img) {
+        const a = A('', d.link), i = new Image(); i.alt = reg + ' 的照片'; i.referrerPolicy = 'no-referrer-when-downgrade'; i.onerror = () => a.remove(); i.src = d.img; a.append(i); box.replaceChildren(a, t);
+        t.append('攝影：' + (d.by || '未註明'), document.createElement('br'), A('Airport-Data.com', d.link), document.createElement('br'));
+      } else box.replaceChildren(t);
+      t.append(A('在 JetPhotos 看 ↗', 'https://www.jetphotos.com/registration/' + encodeURIComponent(reg), 'j'));
+    };
+    const c = pics.get(reg); draw(c); if (c || !url) return;
+    fetch(url + '?photo=' + encodeURIComponent(reg), { signal: AbortSignal.timeout(12000) }).then(r => r.json()).then(d => { if (d.busy || d.error || d.v) return; pics.set(reg, d); if (box.isConnected) draw(d); }).catch(() => {});
+  };
+  window.MORE = { photo, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
 })();

@@ -53,7 +53,7 @@ function pick(list) {
     if ((x.dbFlags || 0) & 1) { if (x.category !== 'A7' && age < 60) mil.push({ ...p, f: jet ? '' : (x.flight || '').trim() }); }
     else if (jet) { if (!g && age < 60) biz.push(p); }
     else if (want(x.flight || '')) ac.push({ ...p, f: x.flight.trim(), r: x.r || '', lat: x.lat, lon: x.lon, gs: x.gs ?? 0, trk: x.track ?? x.true_heading });
-    else if (FARC.has((x.flight || '').trim().replace(/^([A-Z]{3})0+/, '$1'))) lh.push({ ...p, f: x.flight.trim() });
+    else if (FARC.has((x.flight || '').trim().replace(/^([A-Z]{3})0+/, '$1'))) lh.push({ ...p, f: x.flight.trim(), r: x.r || '' });
   }
   return { ac, biz, mil, lh };
 }
@@ -131,6 +131,26 @@ async function world(env, every = 60) {
   return json({ gm: c.gm.map(x => ({ ...x, age: Math.round(x.age + old) })), n: c.n, old: Math.round(old), err: c.err || 0, limit });
 }
 
+// 客機照片：向 Airport-Data.com 公開的縮圖介面查詢，只回傳縮圖網址、照片頁與攝影者，不複製照片。
+// 有照片的結果暫存 7 天、沒有的 1 天；對方要求放慢或查不到時先暫停 10 分鐘。
+async function photo(reg) {
+  if (!/^[A-Z0-9][A-Z0-9-]{3,7}$/.test(reg)) return json({ error: 'bad request' }, 400);
+  const key = new Request('https://flight-live.store/photo-' + reg), stop = new Request('https://flight-live.store/photo-stop');
+  const put = (k, b, sec) => caches.default.put(k, new Response(b, { headers: { 'cache-control': 'public, max-age=' + sec } })).catch(() => {});
+  const send = (b, sec) => new Response(b, { headers: { ...HEAD, 'cache-control': 'public, max-age=' + sec } });
+  const hit = await caches.default.match(key);
+  if (hit) return send(await hit.text(), 86400);
+  if (await caches.default.match(stop)) return json({ busy: 1 });
+  try {
+    const q = await fetch('https://airport-data.com/api/ac_thumb.json?n=1&r=' + encodeURIComponent(reg), { headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(8000) });
+    const j = await q.json().catch(() => null), d = j && Array.isArray(j.data) && j.data[0], ok = u => typeof u === 'string' && u.startsWith('https://airport-data.com/');
+    if (d && ok(d.image) && ok(d.link)) { const b = JSON.stringify({ img: d.image, link: d.link, by: String(d.photographer || '').slice(0, 80) }); await put(key, b, 604800); return send(b, 86400); }
+    if (j && (j.status === 404 || j.status === 200)) { await put(key, '{}', 86400); return send('{}', 86400); }
+  } catch {}
+  await put(stop, '1', 600);
+  return json({ busy: 1 });
+}
+
 const EMPTY = () => ({ t: 0, ac: [], trail: {} });
 const CKEY = new Request('https://flight-live.store/trail');
 async function read(env) {
@@ -169,7 +189,7 @@ export default {
     const q = new URL(request.url).searchParams, hex = q.get('trace');
     if (q.has('status')) { // 診斷用
       const s = await read(env);
-      return json({ version: 9, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
+      return json({ version: 10, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
         points: Object.fromEntries(Object.entries(s.trail).map(([h, a]) => [a.f || h, (a.p || a).length])) });
     }
     if (hex !== null) {
@@ -185,9 +205,10 @@ export default {
       const s = await read(env), now = Date.now() / 1000, cs = await Promise.all(POINTS.map((_, i) => load(i))), lim = await limited();
       let m = await load('mil');
       if (env.KV && now - m.t > 120) { const k = await env.KV.get('mil', 'json'); if (k && k.t > m.t) m = k; }
-      return json({ version: 9, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
+      return json({ version: 10, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
         mil: m.gm && now - m.t < MKEEP ? [Math.round(now - m.t), m.gm.length] : null, trail: s.t ? Math.round(now - s.t) : null });
     }
+    if (q.has('photo')) return photo(q.get('photo').toUpperCase());
     if (q.has('mil')) return world(env);
     const cache = caches.default, key = new Request(new URL('/live', request.url));
     const hit = await cache.match(key);

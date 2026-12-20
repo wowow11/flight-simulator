@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """在自己的電腦開啟模擬器，並轉接 adsb.lol 的即時位置。只用 Python 標準函式庫，只有這台電腦連得到。"""
-import functools, gzip, http.server, json, os, re, sys, threading, time, urllib.request, webbrowser
+import functools, gzip, http.server, json, os, re, sys, threading, time, urllib.error, urllib.request, webbrowser
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PORT = 8765
@@ -135,13 +135,35 @@ def trace(hexid, kind):
     return gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
 
 
+photos = {}
+
+
+def photo(reg):
+    """客機照片的縮圖網址（Airport-Data.com 公開介面），每個機號只查一次。"""
+    if reg not in photos:
+        q = urllib.request.Request('https://airport-data.com/api/ac_thumb.json?n=1&r=' + reg, headers={'User-Agent': 'flight-simulator (personal, non-commercial)'})
+        try:
+            with urllib.request.urlopen(q, timeout=10) as r:
+                d = (json.loads(r.read()).get('data') or [None])[0]
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                return b'{"busy":1}'
+            d = None
+        except (OSError, ValueError):
+            return b'{"busy":1}'
+        ok = d and all(str(d.get(k, '')).startswith('https://airport-data.com/') for k in ('image', 'link'))
+        photos[reg] = json.dumps({'img': d['image'], 'link': d['link'], 'by': str(d.get('photographer') or '')[:80]} if ok else {}).encode()
+    return photos[reg]
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split('?')[0] != '/live.json':
             return super().do_GET()
         m = re.search(r'[?&]trace=([0-9a-f]{6})&k=(full|recent)$', self.path)
         try:
-            b = trace(*m.groups()) if m else world() if self.path.endswith('?mil=1') else live()
+            ph = re.search(r'[?&]photo=([A-Za-z0-9-]{4,8})$', self.path)
+            b = photo(ph[1].upper()) if ph else trace(*m.groups()) if m else world() if self.path.endswith('?mil=1') else live()
         except Exception as e:
             print('航跡查詢失敗：', e)
             b = None
