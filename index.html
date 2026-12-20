@@ -73,6 +73,7 @@ html,body{height:100%;overflow:hidden}
 <style>
 #fx{display:flex;flex-wrap:wrap;gap:10px;padding-top:12px;position:relative}
 #fx input,#fx select{height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}#q{flex:1 1 200px;font-size:16px!important}#rt{flex:0 1 auto;max-width:100%}
+#ft{display:flex;gap:8px;align-items:center;flex:1 1 320px;min-width:0}#ft label{display:flex;gap:6px;align-items:center;flex:1 1 0;min-width:0;white-space:nowrap}#ft select{flex:1 1 0;width:0;min-width:0;padding:0 6px}#sw{width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:18px}@media(max-width:900px){#q{flex:1 1 100%}#rt{flex:1 1 100%}#ft{flex:1 1 100%}}
 #qr{position:absolute;z-index:5;top:100%;left:16px;right:16px;max-width:640px;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #0004;max-height:min(380px,50vh);overflow-y:auto}#qr[hidden]{display:none}
 #qr button{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:10px;width:100%;min-height:46px;align-items:center;border:0;border-bottom:1px solid var(--line);background:none;padding:6px 12px;text-align:start}#qr button:hover{background:var(--sel)}#qr b{font-weight:700}#qr small{font-size:13px;color:var(--dim)}#qr p{padding:12px;color:var(--dim)}
 #pins{display:flex;gap:8px;overflow-x:auto;padding-top:10px}#pins:empty{display:none}
@@ -87,7 +88,7 @@ html,body{height:100%;overflow:hidden}
 #otb{width:100%;border-collapse:collapse}#otb th{font-size:13px;color:var(--dim);font-weight:500;text-align:end;padding:6px 8px;border-bottom:2px solid var(--ink)}#otb td{padding:8px;border-bottom:1px solid var(--line);text-align:end}#otb th:first-child,#otb td:first-child{text-align:start;font-weight:700}#otb td:not(:first-child),#otb th{white-space:nowrap}#otb button{border:0;background:none;font-weight:700;text-decoration:underline;padding:8px 0}
 #otn{font-size:14px;color:var(--dim);max-width:860px;margin-top:8px}
 </style>
-<div class="in" id="fx"><input id="q" type="search" placeholder="搜尋航班、機號、城市或航空" aria-label="搜尋航班、機號、城市或航空" autocomplete="off"><select id="rt" aria-label="顯示範圍"></select><div id="qr" hidden></div></div>
+<div class="in" id="fx"><input id="q" type="search" placeholder="搜尋航班、機號、城市或航空" aria-label="搜尋航班、機號、城市或航空" autocomplete="off"><select id="rt" aria-label="顯示範圍"></select><div id="ft"><label>起飛<select id="fr"></select></label><button id="sw" aria-label="起飛與降落對調" title="對調">⇄</button><label>降落<select id="to"></select></label></div><div id="qr" hidden></div></div>
 <div class="in" id="pins"></div>
 <div class="in" id="tl"><input id="t" type="range" min="0" max="1440" step="1" aria-label="時間條（台灣時間）"><div id="tk"></div></div>
 <div id="slot"></div>
@@ -195,7 +196,7 @@ const twNow=()=>{const s=new Date(Date.now()+288e5).toISOString();return[s.slice
 const clampD=d=>d<MIN?MIN:d>MAX?MAX:d;
 
 // ---- 狀態 ----
-const S={d:clampD(twNow()[0]),t:595,play:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:1,live:true,v3:true,rot:false,rt:'core',cock:false,sat:false,real:false,lv:false,fol:false,sel:'',ha:[],ht:[]};
+const S={d:clampD(twNow()[0]),t:595,play:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:1,live:true,v3:true,rot:false,rt:'core',fr:'',to:'',cock:false,sat:false,real:false,lv:false,fol:false,sel:'',ha:[],ht:[]};
 let F=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const PIN=new Set(LS.get('pins',[]));
@@ -297,7 +298,7 @@ function state(f,t){if(f.lv)return f.st();if(f.off)return t<f.t0?{s:'pre',f:0}:t
 const trail=(f,t)=>{if(f.pts)return f.pts(t);const e=Math.min(t,f.dn-.01),o=[];if(e-f.up>1)for(let i=0;i<=50;i++){const s=state(f,f.up+(e-f.up)*i/50),q=f.p.at(s.f);o.push([q[0],q[1],s.alt])}return o};
 const head=(f,s)=>{if(f.hd)return f.hd(f.t0+s.f*(f.t1-f.t0));const A=f.p.at(Math.max(0,s.f-.004)),B=f.p.at(Math.min(1,s.f+.004));return Math.atan2(B[0]-A[0],my(B[1])-my(A[1]))};
 const ST={pre:'未起飛',out:'滑行',up:'爬升',cr:'巡航',down:'下降',in:'已落地',arr:'已抵達',none:'無訊號'};
-const inRt=f=>S.rt==='all'||(S.rt==='core'?isCore(f):f.a===S.rt||f.b===S.rt);
+const inRt=f=>S.rt==='core'?isCore(f):(!S.fr||f.a===S.fr)&&(!S.to||f.b===S.to);
 const shown=f=>PIN.has(f.no)||inRt(f)&&!S.ha.includes(f.al)&&!S.ht.includes(f.ty);
 
 // ---- 機型輪廓（公尺，機頭朝上）----
@@ -345,7 +346,7 @@ async function bulk(files){const ok=[],no=[];let ns=false;for(const f of files){
  drawCard();$('bm').textContent=[ok.length?`已加入 ${ok.length} 張：${ok.join('、')}。`:'',no.length?`無法對應或開啟：${no.join('、')}。請檢查檔名與格式。`:'',ns?NOSAVE:''].join(' ')}
 function delPic(k){delete PIC[k];delete PI[k];try{localStorage.setItem('flightPics',JSON.stringify(PIC))}catch{}drawCard()}
 // 地圖標籤：公司標誌在最上面，接著航班號、機型；往東放右下、往西放左上
-let dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=70,o=[[8,9,0],[8,-9,0],[-78,0,0],[-78,12,0]].find(([a,b])=>!tg.some(q=>q[0]<x+a+w&&q[0]+(q[2]||72)>x+a&&Math.abs(q[1]-(y+b))<17+(q[2]?0:22)));if(o){label(code(k),x+o[0],y+o[1]);tg.push([x+o[0],y+o[1],w,17])}}apq=[]};
+let dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=70,o=[[8,9,0],[8,-9,0],[-78,0,0],[-78,12,0],[8,24,0],[8,-24,0],[8,40,0]].find(([a,b])=>x+a>2&&x+a+w<W-2&&!tg.some(q=>q[0]<x+a+w&&q[0]+(q[2]||72)>x+a&&Math.abs(q[1]-(y+b))<17+(q[2]?0:22)));if(o){label(code(k),x+o[0],y+o[1]);tg.push([x+o[0],y+o[1],w,17])}}apq=[]};
 function tag(f,x,y,w,me){if(dense&&!me&&!PIN.has(f.no)){g.font='700 13px Barlow,sans-serif';const a=g.measureText(f.no).width+10,X0=w>0?x:x-a;let t=y;for(let k=0;k<7;k++){t=y+(k%2?-1:1)*Math.ceil(k/2)*20;if(!tg.some(q=>Math.abs(q[0]-X0)<Math.max(a,q[2]||72)&&Math.abs(q[1]-t)<(q[3]||20)))break;if(k===6)return}
   tg.push([X0,t,a,20]);g.fillStyle=AL[f.al][1];g.fillRect(X0,t-9,a,18);g.fillStyle='#fff';g.textAlign='left';g.fillText(f.no,X0+5,t+.5);return}
  const type=W>560,h=type?(f.reg?68:52):36,L=PI['L-'+f.al],n=AL[f.al][0],F0='"Noto Sans TC",Barlow,sans-serif';const bx=w>0?x:x-72;let t;for(let k=0;k<24;k++){t=w>0?y:y-h+8;if(!tg.some(q=>Math.abs(q[0]-bx)<72&&Math.abs(q[1]-t)<h+4))break;y+=w*8}tg.push([bx,t]);
@@ -367,7 +368,7 @@ function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,
  if(sel&&shown(sel)){const s=state(sel,S.t);if(s.f>0){g.strokeStyle='#ff5fa2';g.lineWidth=3;g.beginPath();trail(sel,S.t).forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke()}}
  g.font='500 14px Barlow,"Noto Sans TC",sans-serif';g.textBaseline='middle';
  const aps=apOn(on);for(const k of aps){const[o,a,n]=AP[k],x=X(o),y=Y(a);g.fillStyle='#ff5fa2';g.beginPath();g.arc(x,y,4.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
-  if(aps.length>6)apq.push([k,x,y]);else if(k==='HND')W-x<170?label(apn(k),W-8,y+22,'right'):label(apn(k),x+12,y+14);else if(k==='TSA')label(apn(k),x+12,y+18);else if(aps.length>6)apq.push([k,x,y]);else label(apn(k),x-10,y-14,x<100?'left':'right')}
+  if(aps.length>3)apq.push([k,x,y]);else if(k==='HND')W-x<170?label(apn(k),W-8,y+22,'right'):label(apn(k),x+12,y+14);else if(k==='TSA')label(apn(k),x+12,y+18);else if(aps.length>3)apq.push([k,x,y]);else label(apn(k),x-10,y-14,x<100?'left':'right')}
  hits=[];tg=[];const sc=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800));
  dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
@@ -509,7 +510,7 @@ function make3(T){
   const ch=Math.cos(C.el);cam.position.set(C.x+Math.sin(C.az)*ch*C.d,Math.max(TOP+Math.min(.15,C.d*.12),C.y+Math.sin(C.el)*C.d),C.z+Math.cos(C.az)*ch*C.d);const ck=S.cock&&fp&&fp.s.s!=='pre'&&fp.s.s!=='arr';if(ck!==cq){cq=ck;cam.fov=ck?64:36}if(ck){const t=TY[fp.f.ty],h=fp.h;C.hd=C.hd==null?h:C.hd+Math.atan2(Math.sin(h-C.hd),Math.cos(h-C.hd))*Math.min(1,dt*(S.spd>100?8:2.5));C.cy=C.cy==null||S.spd>20||Math.abs(fp.y-C.cy)>.2?fp.y:C.cy+(fp.y-C.cy)*Math.min(1,dt*1.5);const y=C.cy+.012,yw=C.hd+C.yaw,pt=C.pit+(fp.s.s==='up'?.05:fp.s.s==='down'?-.05:0);cam.position.set(fp.x+Math.sin(C.hd)*.004,y,fp.z-Math.cos(C.hd)*.004);cam.near=Math.max(.002,Math.min(.03,(y-TOP-.012)*.15));cam.far=60;cam.updateProjectionMatrix();cam.lookAt(cam.position.x+Math.sin(yw)*Math.cos(pt),y+Math.sin(pt),cam.position.z-Math.cos(yw)*Math.cos(pt));cam.updateMatrixWorld()}else{C.hd=C.cy=null;cam.near=Math.max(.004,C.d*.02);cam.far=260;cam.updateProjectionMatrix();cam.lookAt(C.x,C.y,C.z);cam.updateMatrixWorld()}
   sea.material.depthWrite=!satOn();sea.position.y=ck?TOP-(satOn()?.008:.004):satOn()?-.06:0;nm.position.y=ck?Math.min(TOP+.015,cam.position.y-.004):TOP+.015;ssea.position.y=ck?TOP-.004:0;if(ck){const b=bg.clone().lerp(day,.25);sc.background=b;sc.fog.color.copy(b)}sc.fog.near=ck?3:Math.max(12,C.d*(mq.matches?1.2:1.05));sc.fog.far=ck?22:Math.max(34,C.d*2.1);
   const u=(ck?.05:1)*Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W))*Math.min(1,560/H));
-  const aps=apOn(on);dots.forEach(d=>{const z=(aps.length>6?.0042:.006)*C.d;d.scale.set(z,1,z);d.visible=!ck&&C.d>9&&aps.includes(d.userData.k)});
+  const aps=apOn(on);dots.forEach(d=>{const z=(aps.length>3?.0042:.006)*C.d;d.scale.set(z,1,z);d.visible=!ck&&C.d>9&&aps.includes(d.userData.k)});
   const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no:'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
   for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=m.s.visible=!(ck&&n===S.sel);m.l.visible=p.s.gs!=null&&!ck;p.y+=gr*u;
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
@@ -525,7 +526,7 @@ function make3(T){
   rd.render(sc,cam);
   // 標籤
   g.clearRect(0,0,W,H);g.textBaseline='middle';g.font='500 14px Barlow,"Noto Sans TC",sans-serif';
-  for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;if(aps.length>6){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}
+  for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;if(aps.length>3){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}
   const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
    const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}if(!S.cock)apDraw()}
  const G0={size,draw,sat};size();sat(satOn());return G0}
@@ -622,9 +623,15 @@ const goPort=k=>{if(S.fol)setFol(false);if(!S.sat&&['TSA','TPE','HND'].includes(
 $('go').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='*'){if(S.fol)setFol(false);else home()}else if(v)goPort(v)};
 $('tk').innerHTML=Array.from({length:9},(_,i)=>`<span style="left:${i*12.5}%">${pad(i*3)}:00</span>`).join('')+'<i id="nw" title="目前時間"></i>';
 const JP=[...new Set(FL.flatMap(f=>[f[1],f[2]]))],cnt=k=>FL.filter(f=>f[1]===k||f[2]===k).length,RTS=['core','all',...TWA.filter(k=>JP.includes(k)),...JP.filter(k=>!TWA.includes(k)).sort((a,b)=>cnt(b)-cnt(a))];
+const apo=(L,z)=>`<option value="">${z}</option>`+[['台灣',L.filter(k=>TWA.includes(k))],['日本',L.filter(k=>!TWA.includes(k))]].map(([n,l])=>l.length?`<optgroup label="${n}">${l.map(k=>`<option value="${k}">${AP[k][2]} ${code(k)}</option>`).join('')}</optgroup>`:'').join('');
+const APS=RTS.slice(2);RTS.length=2;
+function ftSync(){const L=APS.filter(k=>FL.some(f=>f[2]===k&&(!S.fr||f[1]===S.fr)));if(S.to&&!L.includes(S.to))S.to='';$('fr').innerHTML=apo(APS,'全部');$('to').innerHTML=apo(L,'全部');$('fr').value=S.fr;$('to').value=S.to;$('rt').value=S.rt}
+function setRt(){ftSync();LS.set('rt',S.rt);LS.set('ft',[S.fr,S.to]);if(S.fol)setFol(false);else home();if(FM.has(S.sel)&&!inRt(FM.get(S.sel))){S.sel='';drawCard()}filters();board();if(S.real||S.lv)S.lv?lvNote():setDay(S.d)}
+for(const k of['fr','to'])$(k).onchange=e=>{S[k]=e.target.value;S.rt='all';setRt()};
+$('sw').onclick=()=>{[S.fr,S.to]=[S.to,S.fr];S.rt='all';setRt()};
 $('rt').innerHTML=RTS.map(k=>`<option value="${k}">${k==='core'?'台北⇄羽田':k==='all'?'全部台日航班':AP[k][2]+' '+k}</option>`).join('');
-$('go').insertAdjacentHTML('beforeend',['TSA','TPE','HND',...RTS.slice(2).filter(k=>!['TSA','TPE','HND'].includes(k))].map(k=>`<option value="${k}">${AP[k][2]} ${code(k)}</option>`).join('')+'<option value="*">回到全覽</option>');
-$('rt').onchange=e=>{S.rt=e.target.value;LS.set('rt',S.rt);if(S.fol)setFol(false);else home();if(FM.has(S.sel)&&!inRt(FM.get(S.sel))){S.sel='';drawCard()}filters();board();if(S.real||S.lv)S.lv?lvNote():setDay(S.d)};
+$('go').insertAdjacentHTML('beforeend',['TSA','TPE','HND',...APS.filter(k=>!['TSA','TPE','HND'].includes(k))].map(k=>`<option value="${k}">${AP[k][2]} ${code(k)}</option>`).join('')+'<option value="*">回到全覽</option>');
+$('rt').onchange=e=>{S.rt=e.target.value;S.fr=S.to='';setRt()};
 $('q').oninput=search;$('q').onfocus=()=>{if(mq.matches)setSheet(2);needHist(()=>{if($('q').value)search()});if($('q').value)search()};$('q').onkeydown=e=>{if(e.key==='Enter')$('qr').querySelector('button')?.click();if(e.key==='Escape')$('qr').hidden=true};
 $('qr').onclick=e=>{const b=e.target.closest('button');if(b){choose(b.dataset.n,b.dataset.g);if(mq.matches)setSheet(1)}};document.addEventListener('pointerdown',e=>{if(!e.target.closest('#fx'))$('qr').hidden=true});
 $('pins').onclick=e=>{const b=e.target.closest('button');if(b&&FM.has(b.dataset.n)){S.sel=b.dataset.n;drawCard();board()}};
@@ -651,7 +658,7 @@ function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;
  if(S.live){const[d,t]=twNow();S.t=t;if(d!==S.d&&(S.lv||d<=MAX))setDay(d)}
  else if(S.play){S.t+=dt*S.spd/60;if(S.t>=1440){if(S.d>=(S.real?DL[DL.length-1]:MAX)){S.t=1439.9;setPlay(false)}else{S.t-=1440;setDay(addDay(S.d,1))}}}
  is3()?G.draw(dt):draw();if(n-lt>120){lt=n;tick()}requestAnimationFrame(loop)}
-function start(d){if(d&&d.d)Object.assign(S,d);$('spd').value=S.spd;setPlay(true);S.cock=false;S.ac='';if(!d?.d){S.rt=LS.get('rt','core');if(!RTS.includes(S.rt))S.rt='core';S.sat=LS.get('sat',false)}$('rt').value=S.rt;const md=d?.d?null:LS.get('mode',LV.on&&LV.url?'2':'0');filters();setSheet(1);size();home();if(S.lv&&LV.on||md==='2'&&LV.on)setLv();else if(md==='1'&&DL.length)setReal(true);else if(S.live)goNow();else setDay(S.d);if(!d?.d){const V=F.filter(shown),E=V.length?V:F;if(E.length&&!FM.has(S.sel))S.sel=(E.find(f=>f.lv)||E.find(f=>S.t>=f.t0&&S.t<f.t1)||E.find(f=>f.t0>S.t)||E[0]).no;drawCard();board()}const ro=new ResizeObserver(size);ro.observe(cv);requestAnimationFrame(n=>{last=n;loop(n)});dim();if(S.v3)load3();applySat()}
+function start(d){if(d&&d.d)Object.assign(S,d);$('spd').value=S.spd;setPlay(true);S.cock=false;S.ac='';if(!d?.d){S.rt=LS.get('rt','core');if(!RTS.includes(S.rt))S.rt='core';if(S.rt==='all'){const q=LS.get('ft',['','']);S.fr=APS.includes(q[0])?q[0]:'';S.to=APS.includes(q[1])?q[1]:''}S.sat=LS.get('sat',false)}ftSync();const md=d?.d?null:LS.get('mode',LV.on&&LV.url?'2':'0');filters();setSheet(1);size();home();if(S.lv&&LV.on||md==='2'&&LV.on)setLv();else if(md==='1'&&DL.length)setReal(true);else if(S.live)goNow();else setDay(S.d);if(!d?.d){const V=F.filter(shown),E=V.length?V:F;if(E.length&&!FM.has(S.sel))S.sel=(E.find(f=>f.lv)||E.find(f=>S.t>=f.t0&&S.t<f.t1)||E.find(f=>f.t0>S.t)||E[0]).no;drawCard();board()}const ro=new ResizeObserver(size);ro.observe(cv);requestAnimationFrame(n=>{last=n;loop(n)});dim();if(S.v3)load3();applySat()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({...S}));hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script></body></html>
