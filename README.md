@@ -84,5 +84,5 @@ Windows 可以雙擊 `setup-cloudflare.bat` 一鍵完成：登入 Cloudflare、�
 ## 資料來源與授權
 - 航跡：[adsb.lol](https://www.adsb.lol) 與其貢獻者，[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。`tracks/` 內的衍生資料同樣以 ODbL 1.0 提供。
 - 機場影像：[Sentinel-2 cloudless - https://s2maps.eu](https://s2maps.eu) by EOX IT Services GmbH（Contains modified Copernicus Sentinel data 2016 & 2017），CC BY 4.0，經裁切與調整。
-- 衛星底圖：NASA Blue Marble。海岸線：Natural Earth。地形：ITU-R P.1511。
+- 衛星底圖：NASA Blue Marble。海岸線：Natural Earth。跑道：[OurAirports](https://ourairports.com/data/)（公有領域）。地形：ITU-R P.1511。
 - 3D 程式庫：three.js r128，MIT 授權（見 `three.LICENSE.txt`）。
