@@ -83,6 +83,9 @@ Windows 可以雙擊 `setup-cloudflare.bat` 一鍵完成：登入 Cloudflare、�
 ### 飛機照片
 知道機號的客機（歷史航跡，以及收到即時訊號的航班）會在卡片上顯示 Airport-Data.com 的縮圖，並註明攝影者、連到原照片頁。轉接站只代查網址，不複製照片；結果暫存 7 天。照片著作權屬於各攝影者。JetPhotos 只放連結。公務機與軍機不查照片。
 
+### 機場代碼與塔台
+`world/atc.js` 的 ICAO 代碼與頻率取自 OurAirports（公有領域），僅供參考。點機場後的「收聽塔台」只開啟 LiveATC.net 的機場頁；LiveATC 禁止第三方直接使用音訊串流，所以不嵌入、不轉播。
+
 ### 航線統計（routes.html）
 資料在 `tracks/w/stats.js`，每天更新時由 `tools/update_tracks.py` 重算。空中時間是離地到落地，不含滑行。航跡過期刪除後，算好的月份仍保留。
 

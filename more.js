@@ -5,6 +5,7 @@
 #mr button,#mr a{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:0;border-radius:6px;background:none;color:inherit;font:700 16px/1.35 Barlow,"Noto Sans TC",sans-serif;text-align:start;text-decoration:none;cursor:pointer}#mr button:hover,#mr a:hover{background:#e9f1f2}#mr small{display:block;font-weight:400;font-size:13px;color:#50666e}#mr span{flex:1}#mr em{font-style:normal;font-size:13px;padding:2px 8px;border-radius:10px;background:#dde6e8;color:#33484f}#mr [aria-checked=true] em{background:#c2185b;color:#fff}
 #dg{border:0;border-radius:12px;padding:18px 20px;width:min(440px,calc(100vw - 24px));max-height:86vh;overflow:auto;color:#10272f;background:#fff;color-scheme:light;font:16px/1.5 Barlow,"Noto Sans TC",sans-serif}#dg::backdrop{background:#000a}#dg h2{margin:0 0 8px;font-size:20px}#dg table{width:100%;border-collapse:collapse}#dg th,#dg td{text-align:start;padding:6px 0;border-bottom:1px solid #dde6e8;vertical-align:top;font-weight:400}#dg td:last-child{font-weight:700;text-align:end}#dg .bad{color:#b3261e}#dg p{margin:10px 0;font-size:15px}#dg button{height:44px;padding:0 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:16px;margin-top:8px;cursor:pointer}
 .acp{display:flex;gap:12px;align-items:center;margin:8px 0;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif;color:#50666e}.acp img{display:block;width:120px;height:80px;object-fit:cover;border-radius:6px;background:#dde6e8}.acp a{color:#c2185b;font-weight:700}.acp a.j{display:inline-block;padding:4px 0}.acp:has(img)+svg{display:none!important}
+.atc{display:flex;gap:8px 12px;align-items:center;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif}.atc>div{flex:1;display:flex;flex-wrap:wrap;gap:0 12px}.atc>div{min-width:0}.atc button,#dg .atc button{flex:none;height:40px;padding:0 12px;margin:0;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:15px;cursor:pointer}#dg .lk{color:#c2185b;font-weight:700}
 #ts{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#10272f;color:#fff;padding:10px 16px;border-radius:8px;font:500 15px/1.4 Barlow,"Noto Sans TC",sans-serif;box-shadow:0 4px 16px #0008;max-width:calc(100vw - 32px);width:max-content}#ts[hidden]{display:none}#ts button{margin-inline-start:12px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700;min-height:36px;padding:0 12px;cursor:pointer}`;
   document.head.append(css);
   const el = (t, i) => { const e = document.createElement(t); e.id = i; e.hidden = t !== 'dialog'; document.body.append(e); return e; };
@@ -70,5 +71,19 @@
     const c = pics.get(reg); draw(c); if (c || !url) return;
     fetch(url + '?photo=' + encodeURIComponent(reg), { signal: AbortSignal.timeout(12000) }).then(r => r.json()).then(d => { if (d.busy || d.error || d.v) return; pics.set(reg, d); if (box.isConnected) draw(d); }).catch(() => {});
   };
-  window.MORE = { photo, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
+  // 塔台：只開啟 LiveATC 的機場頁，不嵌入、不轉播音訊
+  const listen = ic => window.open('https://www.liveatc.net/search/?icao=' + ic, 'liveatc', 'width=520,height=760');
+  const atc = (box, k) => {
+    const p = window.ATC && ATC[k]; if (!box || !p) return; const f = p[2], t = document.createElement('div'), b = document.createElement('button');
+    for (const [n, x] of [['塔台', f.t], ['地面', f.g], ['進場', f.a], ['ATIS', f.i]]) if (x) { const s = document.createElement('span'), v = document.createElement('b'); v.textContent = x.join('／\u200b'); s.append(n + ' ', v); t.append(s); }
+    if (!t.firstChild) t.textContent = '沒有頻率資料';
+    b.textContent = '收聽塔台 ↗'; b.title = '在小視窗開啟 LiveATC.net 的 ' + p[0] + ' 頁面'; b.onclick = () => listen(p[0]);
+    box.className = 'atc'; box.replaceChildren(t, b);
+  };
+  const airport = k => {
+    const p = window.ATC && ATC[k]; if (!p) return; dlg ??= el('dialog', 'dg'); const mk = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+    const a = document.createElement('div'), c = mk('button', '關閉'), g = mk('a', '看這個機場的時刻表 →'); g.href = 'globe.html#p=' + k; g.className = 'lk'; c.onclick = () => dlg.close(); atc(a, k);
+    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', '收聽頁由 LiveATC.net 提供，接收站多半由志願者架設，不是每個機場都有。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
+  };
+  window.MORE = { photo, atc, airport, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
 })();
