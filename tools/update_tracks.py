@@ -4,7 +4,7 @@
 用法：python3 tools/update_tracks.py            補齊最近幾天缺少的日期
       python3 tools/update_tracks.py 2026-12-17 重新產生指定日期（台灣時間）
 """
-import gzip, http.client, io, json, math, os, re, sys, tarfile, time, urllib.error, urllib.request, zlib
+import itertools, gzip, http.client, io, json, math, os, re, sys, tarfile, time, urllib.error, urllib.request, zlib
 from datetime import date, datetime, timedelta, timezone
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tracks')
@@ -173,6 +173,21 @@ def wide(raw):
 _wc = None
 
 
+def guam():
+    """關島航班 {航班: (起, 迄)}，由 world/guam.js 的公告班表取得。"""
+    global _gu
+    if _gu is None:
+        try:
+            t = open(os.path.join(ROOT, '..', 'world', 'guam.js'), encoding='utf-8').read()
+            _gu = {m[0]: (m[1], m[2]) for m in re.findall(r"^\['(\w+)','(\w{3})','(\w{3})'", t, re.M)}
+        except OSError:
+            _gu = {}
+    return _gu
+
+
+_gu = None
+
+
 def world_calls():
     """近三週地球儀航班的呼號。"""
     global _wc
@@ -180,9 +195,10 @@ def world_calls():
         try:
             t = open(os.path.join(ROOT, 'w', 'flights.js'), encoding='utf-8').read()
             back = {v: k for k, v in {**PREFIX, **PREFIXW}.items()}
-            _wc = {back[x[0][:2]] + x[0][2:] for x in json.loads(t[t.index('['):t.rindex(']') + 1]) if x[0][:2] in back}
+            _wc = {back[x[0][:2]] + x[0][2:] for x in json.loads(t[t.index('FLW=') + 4:t.rindex(']') + 1]) if x[0][:2] in back}
         except (OSError, ValueError):
-            _wc = set()
+            back, _wc = {v: k for k, v in {**PREFIX, **PREFIXW}.items()}, set()
+        _wc |= {back[n[:2]] + n[2:] for n in guam()}  # 只在台日韓這一頭有訊號
     return _wc
 
 
@@ -361,6 +377,35 @@ def far_km(a, b):
     return 12742 * math.asin(math.sqrt(h))
 
 
+def guam_legs(P):
+    """關島當地沒有接收站：由台日韓這一頭的起飛或降落紀錄，推算海上與關島那一頭。"""
+    G, gu, run = WORLD['GUM'], guam(), []
+    for p in P + [None]:
+        if p and run and p[6] == run[-1][6] and p[0] - run[-1][0] < 3 * 3600:
+            run.append(p)
+            continue
+        n = name(run[0][6]) if run else None
+        if n in gu and len(run) > 8:
+            a, b = gu[n]
+            out = b == 'GUM'
+            H = WORLD[a if out else b]
+            low = [i for i, q in enumerate(run) if not q[5] and q[3] < 6000 and km(q[1:3], H) < 25]
+            if low:
+                # 停在機場時呼號常沿用前一班：離場取最後一段連續訊號的開頭，進場取第一段的結尾
+                step = -1 if out else 1
+                i = low[-1] if out else low[0]
+                while 0 <= i + step < len(run) and abs(run[i + step][0] - run[i][0]) < 600 and not run[i + step][5] and km(run[i + step][1:3], H) < 25:
+                    i += step
+                q = run[-1 if out else 0]
+                d, full = km(q[1:3], G), km(H, G)
+                if km(run[i][1:3], H) < 25 and run[i][3] < 6000 and 200 < d < full - 120 and q[3] > 15000:
+                    h = d / max(780, min(930, (q[4] or 460) * 1.852)) + .3
+                    end = (q[0] + (h if out else -h) * 3600, G[0], G[1], 0, 250, False, q[6])
+                    L = [x for x in run[max(0, i - 3):i] if run[i][0] - x[0] < 900] + run[i:] + [end] if out else [end] + run[:i + 1] + [x for x in run[i + 1:i + 4] if x[0] - run[i][0] < 900]
+                    yield n, a, b, (run[i] if out else end)[0], L
+        run = [p] if p else []
+
+
 def build_world(day, load):
     """某個 UTC 日起飛、台日韓美加互飛的航班；需要當天與後一個 UTC 日。"""
     x, y = load(day), load(day + timedelta(1))
@@ -373,7 +418,7 @@ def build_world(day, load):
             continue
         P = sorted({p[0]: (p[0], p[1] % 360, p[2], 0 if p[3] == 'ground' else p[3], p[4], p[3] == 'ground', p[5])
                     for d in (x, y) if h in d for p in d[h][2]}.values(), key=lambda p: p[0])
-        for n, A, B, off, L in legs(P, WORLD, 18.5, 1200):
+        for n, A, B, off, L in itertools.chain(legs(P, WORLD, 18.5, 1200), guam_legs(P)):
             if not 0 <= (off - base) / 60 < 1440:
                 continue
             air, c = [q for q in L if not q[5]], side(A) + side(B)
@@ -383,6 +428,10 @@ def build_world(day, load):
             if not d / 1250 < h < d / 650 + 1.1 or 'T' in c and 'N' in c and 'GUM' not in (A, B) and n[:2] not in LONG or n[:2] == 'CX' and 'N' in c:
                 continue
             p = simplify(L, A, B, base, WORLD, 2.5)
+            if p and n in out and 'GUM' in (A, B, out[n]['a'], out[n]['b']) and (out[n]['a'], out[n]['b']) != (A, B):  # 同一班號接著飛兩段時，留有完整訊號的那段
+                if 'GUM' in (A, B):
+                    continue
+                del out[n]
             if p and (n not in out or len(p) > len(out[n]['p'])):
                 out[n] = {'a': A, 'b': B, 'ty': kind(typ, n), 'reg': reg or '', 'p': p}
     return dict(sorted(out.items()))
