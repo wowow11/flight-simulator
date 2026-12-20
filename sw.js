@@ -1,6 +1,6 @@
 // 有網路時一律取最新版並存起來；沒網路時用上次存的版本
 const C='flightsim';
-const CORE=['./','globe.html','live-url.js','config.js','land.js','dem.js','sat.js','ports.js','three.min.js','tracks/index.js','tracks/flights.js','manifest.webmanifest','icon-192.png'];
+const CORE=['./','globe.html','more.js','routes.html','tracks/w/stats.js','live-url.js','config.js','land.js','dem.js','sat.js','ports.js','three.min.js','tracks/index.js','tracks/flights.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{

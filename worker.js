@@ -20,17 +20,28 @@ const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { stat
 
 // 每個查詢圈各自保留最後一次成功的結果（只放在快取，最多用 3 分鐘）。
 // 某一圈查不到時沿用舊的，其他圈不受影響；每次只更新最舊的幾圈，減少對 adsb.lol 的查詢。
-const HOLD = 180, mem = [];
+const HOLD = 180, MKEEP = 1800, mem = [];
 const ckey = i => new Request('https://flight-live.store/circle-' + i);
 async function load(i) {
   let c = mem[i] || { t: 0 };
   try { const r = await caches.default.match(ckey(i)); if (r) { const d = await r.json(); if (d.t > c.t || (d.wait || 0) > (c.wait || 0)) c = d; } } catch {}
   return c;
 }
-async function save(i, c) {
+async function save(i, c, keep = HOLD) {
   mem[i] = c;
-  try { await caches.default.put(ckey(i), new Response(JSON.stringify(c), { headers: { 'cache-control': 'public, max-age=' + HOLD } })); } catch {}
+  try { await caches.default.put(ckey(i), new Response(JSON.stringify(c), { headers: { 'cache-control': 'public, max-age=' + keep } })); } catch {}
 }
+
+// 限流是針對來源網址計算的，所以所有查詢共用同一個暫停時間：被擋一次就全部先停，
+// 連續被擋時等待時間逐次加倍（1、2、4 分鐘），對方有指定時間就照做，最多 10 分鐘。
+async function limited() { const c = await load('lim'); return c.wait > Date.now() / 1000 ? c.wait : 0; }
+async function hold(r) {
+  const c = await load('lim'), t = Date.now() / 1000, n = t - c.t < 1800 ? (c.n || 0) + 1 : 1;
+  const wait = t + Math.min(600, Math.max(60 * 2 ** Math.min(2, n - 1), +r.headers.get('retry-after') || 0));
+  await save('lim', { t, n, wait }, 1800);
+  return wait;
+}
+async function unhold() { const c = await load('lim'); if (c.n) await save('lim', { t: Date.now() / 1000, n: 0, wait: 0 }, 1800); }
 
 function pick(list) {
   const ac = [], biz = [], mil = [], lh = [];
@@ -53,9 +64,9 @@ async function refresh(i, c) {
   try {
     const r = await fetch(`https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`, {
       headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(8000) });
-    if (r.ok) { c = { t: Date.now() / 1000, ...pick((await r.json()).ac || []) }; await save(i, c); return c; }
+    if (r.ok) { c = { t: Date.now() / 1000, ...pick((await r.json()).ac || []) }; await save(i, c); await unhold(); return c; }
     err = r.status;
-    if (err === 429 || err === 403) wait = now + Math.min(600, Math.max(60, +r.headers.get('retry-after') || 60)); // 對方要求放慢就照做
+    if (err === 429 || err === 403) wait = await hold(r); // 對方要求放慢就照做
   } catch (e) { err = e.name === 'TimeoutError' ? 'timeout' : 'network'; }
   c = { ...c, err, wait };
   await save(i, c);
@@ -65,29 +76,34 @@ async function refresh(i, c) {
 // n：這次最多更新幾圈。全部都沒有可用資料時回傳 null
 async function live(n) {
   const cs = await Promise.all(POINTS.map((_, i) => load(i))), t0 = Date.now() / 1000;
-  const todo = cs.map((c, i) => i).filter(i => t0 - cs[i].t > 14 && !(cs[i].wait > t0)).sort((a, b) => cs[a].t - cs[b].t);
-  const old = cs.filter(c => t0 - c.t > 60).length;
-  for (const i of todo.slice(0, Math.max(n, Math.min(4, old)))) cs[i] = await refresh(i, cs[i]);
+  const todo = cs.map((c, i) => i).filter(i => t0 - cs[i].t > 30 && !(cs[i].wait > t0)).sort((a, b) => cs[a].t - cs[b].t);
+  // 平常每次只更新一圈；一分鐘以上沒更新的多時才補兩圈，完全沒有資料時補四圈
+  const old = cs.filter(c => t0 - c.t > 60).length, none = cs.every(c => t0 - c.t > HOLD);
+  let lim = await limited();
+  for (const i of todo.slice(0, Math.max(n, none ? 4 : Math.min(2, old)))) { if (lim) break; cs[i] = await refresh(i, cs[i]); lim = await limited(); }
   const now = Date.now() / 1000, ok = cs.filter(c => c.ac && now - c.t < HOLD);
   const src = cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]); // 各圈：幾秒前的資料、最近一次的錯誤
-  if (!ok.length) return { src };
+  const limit = lim ? Math.ceil(lim - now) : 0; // 限流中：幾秒後才會再查
+  if (!ok.length) return { src, limit };
   const merge = k => {
     const m = new Map();
     for (const c of ok) for (const x of c[k] || []) { const age = x.age + now - c.t, o = m.get(x.h); if (!o || age < o.age) m.set(x.h, { ...x, age: Math.round(age * 10) / 10 }); }
     return [...m.values()];
   };
   const anon = ({ h, ...x }) => x; // 公務機與軍機不送出識別碼
-  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), src };
+  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), src, limit };
 }
 
 // 全球軍機：一次查詢全部。只送出呼號、機型、登記國與位置，不送出識別碼，也不存進航跡紀錄。
 // 載送要員的飛機不顯示呼號；塔台、地面車輛不列
 const VIP = /^(SAM|SPAR|EXEC|VENUS|AF[12]$|NAVY[12]$|MARINE)/;
 const HEXC = 'US A00000 AFFFFF,CA C00000 C3FFFF,GB 400000 43FFFF,FR 380000 3BFFFF,DE 3C0000 3FFFFF,IT 300000 33FFFF,ES 340000 37FFFF,NL 480000 487FFF,BE 448000 44FFFF,DK 458000 45FFFF,NO 478000 47FFFF,SE 4A8000 4AFFFF,FI 460000 467FFF,PL 488000 48FFFF,CZ 498000 49FFFF,HU 470000 477FFF,RO 4A0000 4A7FFF,GR 468000 46FFFF,PT 490000 497FFF,CH 4B0000 4B7FFF,AT 440000 447FFF,BG 450000 457FFF,RS 4C0000 4C7FFF,LU 4D0000 4D03FF,TR 4B8000 4BFFFF,IE 4CA000 4CAFFF,SK 505C00 505FFF,SI 506C00 506FFF,HR 501C00 501FFF,LT 503C00 503FFF,UA 508000 50FFFF,RU 100000 1FFFFF,JP 840000 87FFFF,KR 718000 71FFFF,TW 899000 8993FF,CN 780000 7BFFFF,IN 800000 83FFFF,SG 768000 76FFFF,MY 750000 757FFF,TH 880000 887FFF,VN 888000 88FFFF,ID 8A0000 8A7FFF,PH 758000 75FFFF,AU 7C0000 7FFFFF,NZ C80000 C87FFF,BR E40000 E7FFFF,AR E00000 E3FFFF,CL E80000 E80FFF,CO 0AC000 0ACFFF,MX 0D0000 0D7FFF,IL 738000 73FFFF,SA 710000 717FFF,AE 896000 896FFF,QA 06A000 06A3FF,KW 706000 706FFF,EG 010000 017FFF,ZA 008000 00FFFF,PK 760000 767FFF,OM 70C000 70C3FF,JO 740000 747FFF,MA 020000 027FFF,DZ 0A0000 0A7FFF'.split(',').map(x => { const [c, a, b] = x.split(' '); return [c, parseInt(a, 16), parseInt(b, 16)]; });
-async function world() {
+// 最近一次成功的清單保留 30 分鐘：快取一份，KV 再存一份（每 10 分鐘覆寫，到期自動刪除），不累積歷史。
+async function world(env, every = 60) {
   let c = await load('mil');
   const t = Date.now() / 1000;
-  if (t - c.t > 25 && !(c.wait > t)) {
+  if (env.KV && t - c.t > 120) { try { const k = await env.KV.get('mil', 'json'); if (k && k.t > c.t) c = { ...k, wait: c.wait }; } catch {} }
+  if (t - c.t > every && !(c.wait > t) && !await limited()) {
     let err, wait = t + 20;
     try {
       const r = await fetch('https://api.adsb.lol/v2/mil', { headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(12000) });
@@ -101,15 +117,18 @@ async function world() {
           gm.push({ f: JETS.has(ty) || VIP.test(f) ? '' : f, t: ty, e, c: (HEXC.find(h => n >= h[1] && n <= h[2]) || [''])[0], lat: +p.lat.toFixed(3), lon: +p.lon.toFixed(3),
             alt: x.alt_baro === 'ground' ? 'ground' : x.alt_baro ?? x.alt_geom ?? 0, gs: Math.round(x.gs ?? 0), trk: Math.round(x.track ?? x.true_heading ?? 0), vr: x.baro_rate ?? x.geom_rate ?? 0, age });
         }
-        c = { t: Date.now() / 1000, gm, n: all.length };
-      } else { err = r.status; if (err === 429 || err === 403) wait = t + Math.min(600, Math.max(60, +r.headers.get('retry-after') || 60)); }
+        const kt = c.kt || 0;
+        c = { t: Date.now() / 1000, gm, n: all.length, kt };
+        await unhold();
+        if (env.KV && c.t - kt > 590) { c.kt = c.t; try { await env.KV.put('mil', JSON.stringify({ t: c.t, kt: c.t, gm, n: c.n }), { expirationTtl: MKEEP }); } catch {} }
+      } else { err = r.status; if (err === 429 || err === 403) wait = await hold(r); }
     } catch (x) { err = x.name === 'TimeoutError' ? 'timeout' : 'network'; }
     if (err) c = { ...c, err, wait };
-    await save('mil', c);
+    await save('mil', c, MKEEP);
   }
-  const old = Date.now() / 1000 - c.t;
-  if (!c.gm || old > HOLD) return json({ error: 'adsb.lol unavailable', err: c.err || 0 }, 502);
-  return json({ gm: c.gm.map(x => ({ ...x, age: Math.round(x.age + old) })), n: c.n, old: Math.round(old), err: c.err || 0 });
+  const old = Date.now() / 1000 - c.t, lim = await limited(), limit = lim ? Math.ceil(lim - Date.now() / 1000) : 0;
+  if (!c.gm || old > MKEEP) return json({ error: 'adsb.lol unavailable', err: c.err || 0, limit }, 502);
+  return json({ gm: c.gm.map(x => ({ ...x, age: Math.round(x.age + old) })), n: c.n, old: Math.round(old), err: c.err || 0, limit });
 }
 
 const EMPTY = () => ({ t: 0, ac: [], trail: {} });
@@ -123,7 +142,7 @@ async function read(env) {
 }
 async function record(env, ac, by) {
   const s = await read(env), now = Date.now() / 1000;
-  if (now - s.t < 100) return; // 約 2 分鐘一次，一天最多 800 多次，在免費額度內
+  if (now - s.t < 110) return; // 約 2 分鐘一次，一天最多 780 次；加上軍機清單 144 次，在免費額度 1000 次內
   const had = Object.keys(s.trail).length;
   // 每架飛機 { f 呼號, p: [[時間, 緯度, 經度, 高度（地面為 -1）, 地速]] }；高空每 4 分鐘留一點就夠
   for (const h in s.trail) if (!s.trail[h].p) delete s.trail[h]; // 舊版格式
@@ -150,7 +169,7 @@ export default {
     const q = new URL(request.url).searchParams, hex = q.get('trace');
     if (q.has('status')) { // 診斷用
       const s = await read(env);
-      return json({ version: 8, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
+      return json({ version: 9, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
         points: Object.fromEntries(Object.entries(s.trail).map(([h, a]) => [a.f || h, (a.p || a).length])) });
     }
     if (hex !== null) {
@@ -162,25 +181,33 @@ export default {
       const body = env.KV ? await env.KV.get('trail', 'text') : JSON.stringify(await read(env));
       return new Response(body || '{"trail":{}}', { headers: { ...HEAD, 'cache-control': 'public, max-age=60' } });
     }
-    if (q.has('mil')) return world();
+    if (q.has('info')) { // 資料狀態：只看暫存的內容，不會向來源查詢
+      const s = await read(env), now = Date.now() / 1000, cs = await Promise.all(POINTS.map((_, i) => load(i))), lim = await limited();
+      let m = await load('mil');
+      if (env.KV && now - m.t > 120) { const k = await env.KV.get('mil', 'json'); if (k && k.t > m.t) m = k; }
+      return json({ version: 9, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
+        mil: m.gm && now - m.t < MKEEP ? [Math.round(now - m.t), m.gm.length] : null, trail: s.t ? Math.round(now - s.t) : null });
+    }
+    if (q.has('mil')) return world(env);
     const cache = caches.default, key = new Request(new URL('/live', request.url));
     const hit = await cache.match(key);
     if (hit) return hit;
-    const L = await live(2), ac = L.ac;
+    const L = await live(1), ac = L.ac;
     if (!ac) { // 來源暫時沒有回應：改用最近 10 分鐘內的紀錄
       const s = await read(env), old = Date.now() / 1000 - s.t;
-      if (old > 600) return json({ error: 'adsb.lol unavailable', src: L.src }, 502);
-      return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })), src: L.src });
+      if (old > 600) return json({ error: 'adsb.lol unavailable', src: L.src, limit: L.limit }, 502);
+      return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })), src: L.src, limit: L.limit });
     }
-    const res = json({ v: 5, ac, biz: L.biz, mil: L.mil, lh: L.lh, src: L.src }, 200, { 'cache-control': 'public, max-age=12' });
+    const res = json({ v: 5, ac, biz: L.biz, mil: L.mil, lh: L.lh, src: L.src, limit: L.limit }, 200, { 'cache-control': 'public, max-age=14' });
     ctx.waitUntil(Promise.all([cache.put(key, res.clone()), record(env, ac, 'page').catch(e => console.log('record', e))]));
     return res;
   },
 
   async scheduled(event, env, ctx) {
     const L = await live(6);
-    if (L.ac) return record(env, L.ac, 'cron');
+    if (L.ac) await record(env, L.ac, 'cron');
     // 全部失敗時留下原因（最多 10 分鐘一次），方便用 ?status=1 查
-    if (env.KV) { const e = await env.KV.get('err', 'json'); if (!e || Date.now() / 1000 - e.t > 600) await env.KV.put('err', JSON.stringify({ t: Math.round(Date.now() / 1000), src: L.src })); }
+    else if (env.KV) { const e = await env.KV.get('err', 'json'); if (!e || Date.now() / 1000 - e.t > 600) await env.KV.put('err', JSON.stringify({ t: Math.round(Date.now() / 1000), src: L.src })); }
+    if (env.KV) await world(env, 590); // 沒人開網頁時也每 10 分鐘更新一次軍機清單
   }
 };

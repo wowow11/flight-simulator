@@ -440,6 +440,43 @@ def world_summary():
     return len(out)
 
 
+def route_stats():
+    """各航線每月的實際空中時間 tracks/w/stats.js。舊日期刪掉後，已算好的月份仍保留。"""
+    p = os.path.join(ROOT, 'w', 'stats.js')
+    try:
+        t = open(p, encoding='utf-8').read()
+        old = json.loads(t[t.index('window.RST=') + 11:t.rindex(';')])
+    except (OSError, ValueError):
+        old = {}
+    g = {}
+    add = lambda a, b, day, no, ty, m: 20 < m < 1200 and g.setdefault(a + '-' + b, {}).setdefault(day[:7], []).append((round(m), no[:2], ty))
+    try:  # 台日航班：history.js 的期間較長
+        t = open(os.path.join(ROOT, 'history.js'), encoding='utf-8').read()
+        for x in json.loads(t[t.index('window.HIST=') + 12:t.rindex(';')]):
+            if x[6] is not None and x[7] is not None:
+                add(x[4], x[5], x[0], x[1], x[3], x[7] - x[6])
+    except (OSError, ValueError):
+        pass
+    for d in world_days():
+        t = open(os.path.join(ROOT, 'w', d + '.js'), encoding='utf-8').read()
+        for n, k in json.loads(t[t.index("']=") + 3:t.rindex(';')]).items():
+            air = [q for q in k['p'] if not q[5]]
+            # 頭尾都要在低空，否則是只收到一段航跡，不能算飛行時間；台日航班已由上面計算
+            if k['a'] in TW and k['b'] in JP or k['a'] in JP and k['b'] in TW:
+                continue
+            if air and air[0][3] < 10000 and air[-1][3] < 10000:
+                add(k['a'], k['b'], d, n, k['ty'], air[-1][0] - air[0][0])
+    from collections import Counter
+    for rt, ms in g.items():
+        for ym, v in ms.items():
+            m = sorted(q[0] for q in v)
+            rec = [len(m), m[len(m) // 2], m[len(m) // 10], m[len(m) * 9 // 10], dict(Counter(q[2] for q in v).most_common(5)), dict(Counter(q[1] for q in v).most_common(6))]
+            if rec[0] >= old.get(rt, {}).get(ym, [0])[0]:
+                old.setdefault(rt, {})[ym] = rec
+    open(p, 'w', encoding='utf-8').write('// 航線每月統計：[班數, 空中時間中位數, 第 10、90 百分位（分鐘）, 機型, 航空公司]\nwindow.RST=' + json.dumps(old, separators=(',', ':'), sort_keys=True) + ';\n')
+    return len(old)
+
+
 def build(day, load):
     """產生台灣時間某一天起飛的所有台日航班；需要前一個與當天兩個 UTC 日。"""
     x, y = load(day - timedelta(1)), load(day)
@@ -593,6 +630,7 @@ def main():
             os.remove(os.path.join(ROOT, f))
     print('歷史索引：%d 筆，航班清單：%d 個' % summary())
     print('地球儀航班清單：%d 個' % world_summary())
+    print('航線統計：%d 條航線' % route_stats())
 
 
 if __name__ == '__main__':

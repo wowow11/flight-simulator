@@ -97,23 +97,34 @@ world_cache = {'t': 0, 'body': None}
 
 def world():
     with lock:
+        if time.time() - max(world_cache['t'], world_cache.get('try', 0)) > 60:
+            world_cache['try'] = time.time()
+            try:
+                world_fetch()
+            except Exception as e:
+                print('軍機清單查詢失敗：', e)
         old = time.time() - world_cache['t']
-        if old > 25:
-            q = urllib.request.Request('https://api.adsb.lol/v2/mil', headers={'User-Agent': 'flight-simulator (personal, non-commercial)', 'Accept-Encoding': 'gzip'})
-            with urllib.request.urlopen(q, timeout=20) as r:
-                b = r.read()
-            a = json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b).get('ac') or []
-            gm = []
-            for x in a:
-                p, ty, e = x if x.get('lat') is not None else x.get('lastPosition') or {}, x.get('t') or '', x.get('category') or ''
-                if p.get('lat') is None or ty in ('TWR', 'GND', 'SERV') or e.startswith('C') or p.get('seen_pos', 0) > 1800:
-                    continue
-                n, f = int(x['hex'].strip('~'), 16), (x.get('flight') or '').strip()
-                gm.append({'f': '' if ty in JETS or VIP.match(f) else f, 't': ty, 'e': e, 'c': next((h[0] for h in HEXC if h[1] <= n <= h[2]), ''), 'lat': round(p['lat'], 3), 'lon': round(p['lon'], 3),
-                           'alt': x.get('alt_baro', x.get('alt_geom', 0)), 'gs': round(x.get('gs', 0)), 'trk': round(x.get('track', x.get('true_heading', 0))),
-                           'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': round(p.get('seen_pos', 0))})
-            world_cache.update(t=time.time(), body=json.dumps({'gm': gm, 'n': len(a), 'old': 0}).encode())
-        return world_cache['body']
+        if not world_cache['body'] or old > 1800:  # 查不到時沿用最近一次的清單，最多 30 分鐘
+            return None
+        gm, n = world_cache['body']
+        return json.dumps({'gm': [{**x, 'age': round(x['age'] + old)} for x in gm], 'n': n, 'old': round(old)}).encode()
+
+
+def world_fetch():
+    q = urllib.request.Request('https://api.adsb.lol/v2/mil', headers={'User-Agent': 'flight-simulator (personal, non-commercial)', 'Accept-Encoding': 'gzip'})
+    with urllib.request.urlopen(q, timeout=20) as r:
+        b = r.read()
+    a = json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b).get('ac') or []
+    gm = []
+    for x in a:
+        p, ty, e = x if x.get('lat') is not None else x.get('lastPosition') or {}, x.get('t') or '', x.get('category') or ''
+        if p.get('lat') is None or ty in ('TWR', 'GND', 'SERV') or e.startswith('C') or p.get('seen_pos', 0) > 1800:
+            continue
+        n, f = int(x['hex'].strip('~'), 16), (x.get('flight') or '').strip()
+        gm.append({'f': '' if ty in JETS or VIP.match(f) else f, 't': ty, 'e': e, 'c': next((h[0] for h in HEXC if h[1] <= n <= h[2]), ''), 'lat': round(p['lat'], 3), 'lon': round(p['lon'], 3),
+                   'alt': x.get('alt_baro', x.get('alt_geom', 0)), 'gs': round(x.get('gs', 0)), 'trk': round(x.get('track', x.get('true_heading', 0))),
+                   'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': round(p.get('seen_pos', 0))})
+    world_cache.update(t=time.time(), body=(gm, len(a)))
 
 
 def trace(hexid, kind):
