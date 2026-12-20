@@ -20,6 +20,20 @@ def known():
 
 
 KNOWN = known()
+FARP = {'UAL': 'UA', 'DAL': 'DL', 'ACA': 'AC', 'KAL': 'KE', 'AAR': 'OZ', 'JNA': 'LJ', 'JJA': '7C', 'TWB': 'TW', 'ABL': 'BX', 'ASV': 'RS', 'ESR': 'ZE', 'APZ': 'YP', 'EOK': 'RF',
+        'AAL': 'AA', 'HAL': 'HA', 'ASA': 'AS', 'WJA': 'WS', 'TZP': 'ZG', 'AJX': 'NQ', 'SIA': 'SQ'}
+
+
+def far():
+    try:  # 台日韓美加互飛的航班（地球儀用）
+        back = {v: k for k, v in {**PRE, **FARP}.items()}
+        t = open(os.path.join(ROOT, 'tracks', 'w', 'flights.js'), encoding='utf-8').read()
+        return {back[n[:2]] + n[2:] for n in re.findall(r'^\["([A-Z0-9]{2}\d+)"', t, re.M) if n[:2] in back and n not in KNOWN}
+    except OSError:
+        return set()
+
+
+FAR = far()
 
 
 def want(c):
@@ -44,7 +58,7 @@ def query(p):
 def live():
     with lock:
         if time.time() - cache['t'] > TTL:
-            out, biz, mil, fail = {}, {}, {}, 0
+            out, biz, mil, lh, fail = {}, {}, {}, {}, 0
             for p in POINTS:
                 try:
                     for x in query(p):
@@ -64,13 +78,42 @@ def live():
                                 out[x['hex']] = {'h': x['hex'], 'f': x['flight'].strip(), 'r': x.get('r', ''), 't': x.get('t', ''), 'lat': x['lat'], 'lon': x['lon'],
                                                  'alt': x.get('alt_baro', 0), 'gs': x.get('gs', 0), 'trk': x.get('track', x.get('true_heading')),
                                                  'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
+                        elif x.get('lat') is not None and re.sub(r'^([A-Z]{3})0+', r'\1', (x.get('flight') or '').strip()) in FAR:
+                            lh[x['hex']] = {'f': x['flight'].strip(), 'lat': x['lat'], 'lon': x['lon'], 'alt': x.get('alt_baro', 0), 'gs': x.get('gs', 0), 'trk': x.get('track', x.get('true_heading', 0)), 'age': x.get('seen_pos', 0)}
                 except Exception as e:
                     fail += 1
                     print('查詢失敗：', e)
             if fail == len(POINTS):
                 return None
-            cache.update(t=time.time(), body=json.dumps({'v': 5, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values())}).encode())
+            cache.update(t=time.time(), body=json.dumps({'v': 5, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values()), 'lh': list(lh.values())}).encode())
         return cache['body']
+
+
+# 全球軍機：一次查詢全部，只留呼號、機型、登記國與位置；載送要員的飛機不顯示呼號
+HEXC = [(c, int(a, 16), int(b, 16)) for c, a, b in (x.split() for x in 'US A00000 AFFFFF,CA C00000 C3FFFF,GB 400000 43FFFF,FR 380000 3BFFFF,DE 3C0000 3FFFFF,IT 300000 33FFFF,ES 340000 37FFFF,NL 480000 487FFF,BE 448000 44FFFF,DK 458000 45FFFF,NO 478000 47FFFF,SE 4A8000 4AFFFF,FI 460000 467FFF,PL 488000 48FFFF,CZ 498000 49FFFF,HU 470000 477FFF,RO 4A0000 4A7FFF,GR 468000 46FFFF,PT 490000 497FFF,CH 4B0000 4B7FFF,AT 440000 447FFF,BG 450000 457FFF,RS 4C0000 4C7FFF,LU 4D0000 4D03FF,TR 4B8000 4BFFFF,IE 4CA000 4CAFFF,SK 505C00 505FFF,SI 506C00 506FFF,HR 501C00 501FFF,LT 503C00 503FFF,UA 508000 50FFFF,RU 100000 1FFFFF,JP 840000 87FFFF,KR 718000 71FFFF,TW 899000 8993FF,CN 780000 7BFFFF,IN 800000 83FFFF,SG 768000 76FFFF,MY 750000 757FFF,TH 880000 887FFF,VN 888000 88FFFF,ID 8A0000 8A7FFF,PH 758000 75FFFF,AU 7C0000 7FFFFF,NZ C80000 C87FFF,BR E40000 E7FFFF,AR E00000 E3FFFF,CL E80000 E80FFF,CO 0AC000 0ACFFF,MX 0D0000 0D7FFF,IL 738000 73FFFF,SA 710000 717FFF,AE 896000 896FFF,QA 06A000 06A3FF,KW 706000 706FFF,EG 010000 017FFF,ZA 008000 00FFFF,PK 760000 767FFF,OM 70C000 70C3FF,JO 740000 747FFF,MA 020000 027FFF,DZ 0A0000 0A7FFF'.split(','))]
+VIP = re.compile(r'(SAM|SPAR|EXEC|VENUS|AF[12]$|NAVY[12]$|MARINE)')
+world_cache = {'t': 0, 'body': None}
+
+
+def world():
+    with lock:
+        old = time.time() - world_cache['t']
+        if old > 25:
+            q = urllib.request.Request('https://api.adsb.lol/v2/mil', headers={'User-Agent': 'flight-simulator (personal, non-commercial)', 'Accept-Encoding': 'gzip'})
+            with urllib.request.urlopen(q, timeout=20) as r:
+                b = r.read()
+            a = json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b).get('ac') or []
+            gm = []
+            for x in a:
+                p, ty, e = x if x.get('lat') is not None else x.get('lastPosition') or {}, x.get('t') or '', x.get('category') or ''
+                if p.get('lat') is None or ty in ('TWR', 'GND', 'SERV') or e.startswith('C') or p.get('seen_pos', 0) > 1800:
+                    continue
+                n, f = int(x['hex'].strip('~'), 16), (x.get('flight') or '').strip()
+                gm.append({'f': '' if ty in JETS or VIP.match(f) else f, 't': ty, 'e': e, 'c': next((h[0] for h in HEXC if h[1] <= n <= h[2]), ''), 'lat': round(p['lat'], 3), 'lon': round(p['lon'], 3),
+                           'alt': x.get('alt_baro', x.get('alt_geom', 0)), 'gs': round(x.get('gs', 0)), 'trk': round(x.get('track', x.get('true_heading', 0))),
+                           'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': round(p.get('seen_pos', 0))})
+            world_cache.update(t=time.time(), body=json.dumps({'gm': gm, 'n': len(a), 'old': 0}).encode())
+        return world_cache['body']
 
 
 def trace(hexid, kind):
@@ -87,7 +130,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return super().do_GET()
         m = re.search(r'[?&]trace=([0-9a-f]{6})&k=(full|recent)$', self.path)
         try:
-            b = trace(*m.groups()) if m else live()
+            b = trace(*m.groups()) if m else world() if self.path.endswith('?mil=1') else live()
         except Exception as e:
             print('航跡查詢失敗：', e)
             b = None

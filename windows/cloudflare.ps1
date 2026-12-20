@@ -100,17 +100,28 @@ try {
   Write-Host "      網址：$url"
 
   Write-Host '[4/5] 測試轉接站…（第一次使用的新網址可能要等 5 到 10 分鐘，請不要關閉）'
-  $ok = $false; $why = ''
+  $ok = $false; $why = ''; $down = 0
   for ($i = 0; $i -lt 80; $i++) {
     try {
       $r = Invoke-RestMethod "$url/?t=$i" -TimeoutSec 30
       if ($null -ne $r.ac) { $ok = $true; break }
       $why = '回應內容不正確'
-    } catch { $why = $_.Exception.Message }
+    } catch {
+      $why = $_.Exception.Message; $body = "$($_.ErrorDetails.Message)"
+      if (-not $body -and $_.Exception.Response) {
+        try { $sr = New-Object IO.StreamReader($_.Exception.Response.GetResponseStream()); $body = $sr.ReadToEnd(); $sr.Close() } catch { }
+      }
+      # 轉接站本身有回應，只是 adsb.lol 暫時沒給資料：試三次後就繼續，不影響安裝
+      if ($body -match 'adsb\.lol unavailable') { $down++; $why = $body; if ($down -ge 3) { break } }
+    }
     Write-Host '.' -NoNewline; Start-Sleep 8
   }
   Write-Host ''
-  if (-not $ok) { throw "轉接站已建立，但測試沒有成功（$why）。請過 10 分鐘再執行一次，不用重新登入或取名。" }
+  if (-not $ok -and $down -ge 3) {
+    Write-Host '      轉接站正常，但資料來源 adsb.lol 暫時沒有回應，之後會自動恢復。先繼續更新網站。' -ForegroundColor Yellow
+    Write-Host "      （診斷：$why）"
+  } elseif (-not $ok) { throw "轉接站已建立，但測試沒有成功（$why）。請過 10 分鐘再執行一次，不用重新登入或取名。" }
+  else {
   Write-Host "      成功，目前收到 $(@($r.ac).Count) 班的訊號"
   Write-Host '      檢查航跡記錄…'
   $st = $null
@@ -122,6 +133,7 @@ try {
   if ($st -and $null -ne $st.lastRecordSecondsAgo) { Write-Host "      航跡記錄正常（$($st.storage)）" }
   elseif (@($r.ac).Count -eq 0) { Write-Host '      目前沒有航班訊號，有航班起飛後會自動開始記錄。' }
   else { Write-Host "      航跡還沒開始記錄（$($st | ConvertTo-Json -Compress)）。請把這個畫面截圖回報，即時位置仍可使用。" -ForegroundColor Yellow }
+  }
 
   $js = "// 即時資料轉接站網址；由 setup-cloudflare.bat 自動填入`nwindow.LIVE_URL='$url';`n"
   $utf8 = New-Object Text.UTF8Encoding $false

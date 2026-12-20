@@ -4,13 +4,14 @@
 用法：python3 tools/update_tracks.py            補齊最近幾天缺少的日期
       python3 tools/update_tracks.py 2026-12-17 重新產生指定日期（台灣時間）
 """
-import gzip, http.client, io, json, math, os, re, sys, tarfile, time, urllib.error, urllib.request
+import gzip, http.client, io, json, math, os, re, sys, tarfile, time, urllib.error, urllib.request, zlib
 from datetime import date, datetime, timedelta, timezone
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tracks')
 LOOKBACK = 6    # 每次至少往前檢查幾天；資料庫偶爾會晚一兩天上傳
 MAXDAYS = 31    # 很久沒更新時，最多往前補幾天
 KEEPDAYS = 150  # 網站保留幾天的航跡
+KEEPW = 90      # 地球儀的國際航班保留幾天
 # 呼號 → 航空公司代碼（只收客運）
 PREFIX = {'ANA': 'NH', 'JAL': 'JL', 'CAL': 'CI', 'EVA': 'BR', 'APJ': 'MM', 'TTW': 'IT', 'SJX': 'JX', 'JJP': 'GK', 'JTA': 'NU', 'TGW': 'TR',
           'CPA': 'CX', 'AXM': 'AK', 'XAX': 'D7', 'AIQ': 'FD', 'TVJ': 'VZ', 'TLM': 'SL', 'UIA': 'B7', 'MDA': 'AE'}
@@ -22,12 +23,31 @@ JP = {'HND': (139.781, 35.549), 'NRT': (140.386, 35.765), 'KIX': (135.244, 34.42
       'AXT': (140.219, 39.616), 'GAJ': (140.371, 38.412), 'FSZ': (138.189, 34.796), 'IBR': (140.415, 36.181), 'ISG': (124.245, 24.396), 'SHI': (125.145, 24.827),
       'KKJ': (131.035, 33.846), 'OIT': (131.737, 33.479), 'NGS': (129.914, 32.917), 'HSG': (130.302, 33.15), 'YGJ': (133.236, 35.492), 'TKS': (134.607, 34.133)}
 AIRPORT = {**TW, **JP}
+# 地球儀用：台灣、日本、韓國、美國、加拿大互飛的航班（美國⇄加拿大班次太多，不收）。經度一律用 0～360，跨越換日線時才不會斷開
+PREFIXW = {'UAL': 'UA', 'DAL': 'DL', 'ACA': 'AC', 'KAL': 'KE', 'AAR': 'OZ', 'JNA': 'LJ', 'JJA': '7C', 'TWB': 'TW', 'ABL': 'BX', 'ASV': 'RS', 'ESR': 'ZE', 'APZ': 'YP', 'EOK': 'RF',
+           'AAL': 'AA', 'HAL': 'HA', 'ASA': 'AS', 'WJA': 'WS', 'TZP': 'ZG', 'AJX': 'NQ', 'SIA': 'SQ'}
+FAR = {'LAX': (241.592, 33.942), 'ONT': (242.399, 34.056), 'SFO': (237.625, 37.619), 'SEA': (237.689, 47.449), 'PHX': (247.992, 33.434), 'DFW': (262.962, 32.897), 'IAH': (264.659, 29.984),
+       'ORD': (272.095, 41.978), 'JFK': (286.221, 40.640), 'IAD': (282.544, 38.944), 'ATL': (275.572, 33.637), 'DTW': (276.646, 42.212), 'LAS': (244.848, 36.080), 'HNL': (202.076, 21.319), 'GUM': (144.797, 13.484),
+       'YVR': (236.816, 49.194), 'YYZ': (280.369, 43.677), 'YYC': (245.980, 51.114), 'YUL': (286.259, 45.470),
+       'ICN': (126.451, 37.469), 'GMP': (126.791, 37.558), 'PUS': (128.938, 35.180), 'TAE': (128.638, 35.896), 'CJU': (126.493, 33.511), 'CJJ': (127.499, 36.717), 'MWX': (126.383, 34.991), 'KWJ': (126.809, 35.126)}
+WORLD = {**AIRPORT, **FAR}
+KR = {'ICN', 'GMP', 'PUS', 'TAE', 'CJU', 'CJJ', 'MWX', 'KWJ'}
+LONG = {'CI', 'BR', 'JX', 'UA', 'DL', 'AC'}  # 飛台灣⇄北美的航空公司
+
+
+def side(k):
+    return 'T' if k in TW else 'J' if k in JP else 'K' if k in KR else 'N'  # N：北美
+
+
+WIDE = {'B77W', 'B772', 'B788', 'B789', 'B78X', 'A359', 'A35K', 'A339', 'A332', 'A333'}
 TYPES = {'B788': '788', 'B789': '789', 'B78X': '781', 'A333': '333', 'A320': '320', 'A20N': '32N', 'A321': '321', 'A21N': '21N',
          'A359': '359', 'A35K': '35K', 'B77W': '77W', 'B772': '772', 'B763': '763', 'B738': '738', 'A339': '339', 'A332': '332', 'B38M': '38M', 'B773': '773', 'B739': '739'}
 FREIGHT = {'B77L', 'B748', 'MD11'}  # 貨機
-TWIN = [{'TPE', 'TSA'}, {'KHH', 'TNN'}, {'KIX', 'UKB'}]  # 相鄰機場，訊號中斷時容易誤判
-HEX = re.compile(r'trace_full_(8[4-8]|899|7[1568])')  # 日本、台灣、泰國、韓國、馬來西亞、新加坡、香港註冊
+TWIN = [{'TPE', 'TSA'}, {'KHH', 'TNN'}, {'KIX', 'UKB'}, {'ICN', 'GMP'}, {'LAX', 'ONT'}]  # 相鄰機場，訊號中斷時容易誤判
+HEX = re.compile(r'trace_full_(8[4-8]|899|7[1568]|a|c0)')  # 美國、加拿大、 日本、台灣、泰國、韓國、馬來西亞、新加坡、香港註冊
 ALWAYS = re.compile(r'^(CAL|EVA|SJX|TTW|APJ|JJP|MDA|UIA)\d')
+ANY = re.compile('^(' + '|'.join({**PREFIX, **PREFIXW}) + r')\d')
+ASIA = re.compile(rb'\[[\d.]+,\s*-?[\d.]+,\s*1[12345]\d\.')
 
 
 def kind(typ, no):
@@ -38,12 +58,12 @@ def kind(typ, no):
 
 def name(c):
     m = re.match(r'([A-Z]{3})0*(\d{1,4})$', (c or '').strip())
-    if not m or m[1] not in PREFIX or (m[1] in ('CAL', 'EVA') and int(m[2]) >= 5000):  # 5000 以上為貨機
+    if not m or m[1] not in PREFIX and m[1] not in PREFIXW or (m[1] in ('CAL', 'EVA') and int(m[2]) >= 5000):  # 5000 以上為貨機
         return None
     k = int(m[2])
-    if m[1] in ('ANA', 'JAL') and k >= 6000 or m[1] == 'EVA' and 600 <= k < 700 or m[1] == 'CPA' and k < 100:  # 貨運班號
+    if m[1] in ('ANA', 'JAL') and k >= 6000 or m[1] in ('AAL', 'UAL', 'DAL') and k >= 9000 or m[1] == 'EVA' and 600 <= k < 700 or m[1] == 'CPA' and k < 100:  # 貨運班號
         return None
-    return PREFIX[m[1]] + str(k)
+    return (PREFIX.get(m[1]) or PREFIXW[m[1]]) + str(k)
 
 
 class Parts(io.RawIOBase):
@@ -99,7 +119,7 @@ class Parts(io.RawIOBase):
 
 
 def fetch(d):
-    """下載一個 UTC 日，只留日本與台灣註冊的飛機，回傳飛過指定航班的機身。沒有資料時回傳 None。"""
+    """下載一個 UTC 日，只留相關國家註冊的飛機，回傳飛過指定航班的機身。沒有資料時回傳 None。"""
     s = d.strftime('%Y.%m.%d')
     for kind in ('prod', 'staging'):
         base = (f'https://github.com/adsblol/globe_history_{d.year}/releases/download/'
@@ -110,7 +130,11 @@ def fetch(d):
                 for m in t:
                     if m.isfile() and HEX.search(m.name):
                         n += 1
-                        r = parse(t.extractfile(m).read(), known)
+                        raw = t.extractfile(m).read()
+                        # 美國、加拿大的飛機很多：先看開頭的機型，只解析長程客機
+                        if re.search(r'trace_full_(a|c0)', m.name) and not wide(raw):
+                            continue
+                        r = parse(raw, known)
                         if r:
                             out[r[0]] = r[1]
         except urllib.error.HTTPError as e:
@@ -134,40 +158,90 @@ def known_calls():
         return set()
 
 
+def wide(raw):
+    """美國、加拿大籍：長程客機，或當天出現在東經 110～159 度的飛機（例如關島的 737）。"""
+    try:
+        h = zlib.decompressobj(31).decompress(raw[:800], 600) if raw[:2] == b'\x1f\x8b' else raw[:600]
+    except zlib.error:
+        return False
+    m = re.search(rb'"t"\s*:\s*"(\w+)"', h)
+    if m and m[1].decode() in WIDE:
+        return True
+    return bool(m) and m[1].decode() in TYPES and bool(ASIA.search(gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw))
+
+
+_wc = None
+
+
+def world_calls():
+    """近三週地球儀航班的呼號。"""
+    global _wc
+    if _wc is None:
+        try:
+            t = open(os.path.join(ROOT, 'w', 'flights.js'), encoding='utf-8').read()
+            back = {v: k for k, v in {**PREFIX, **PREFIXW}.items()}
+            _wc = {back[x[0][:2]] + x[0][2:] for x in json.loads(t[t.index('['):t.rindex(']') + 1]) if x[0][:2] in back}
+        except (OSError, ValueError):
+            _wc = set()
+    return _wc
+
+
+def zone(o, a):
+    if o < -50:
+        return 'N'
+    if 124 < o < 129.6 and 33 < a < 39:
+        return 'K'
+    if 129 < o < 146.5 and 30 < a < 46 or 122.6 < o < 132 and 24 < a < 33:
+        return 'J'
+    return 'O'
+
+
 def parse(raw, known):
     try:
         j = json.loads(gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw)
     except (OSError, ValueError):
         return None
-    pts, keep, cs, t0 = [], False, None, j['timestamp']
+    pts, keep, far, cs, t0, last = [], False, False, None, j['timestamp'], 0
     for p in j['trace']:
         x = p[8] if len(p) > 8 else None
         if isinstance(x, dict) and x.get('flight'):
             cs = x['flight'].strip()
+            far = far or bool(ANY.match(cs))
             keep = keep or bool(ALWAYS.match(cs)) or re.sub(r'^([A-Z]{3})0+', r'\1', cs) in known
         o, a = p[2], p[1]
         keep = keep or (119.9 < o < 122.3 and 21.8 < a < 25.6)
-        if 115 < o < 150 and 18 < a < 48:
+        if 115 < o < 150 and 18 < a < 48 or not last or p[0] - last > 45 or not isinstance(p[3], (int, float)) or p[3] < 12000:
+            last = p[0]
             pts.append((t0 + p[0], o, a, p[3], p[4] or 0, cs))
-    return (j['icao'], (j.get('r'), j.get('t'), pts)) if keep and len(pts) > 20 else None
+    if far and not keep:  # 只給地球儀用的，高空每 45 秒留一點
+        q, last = [], 0
+        for p in pts:
+            if p[0] - last > 45 or not isinstance(p[3], (int, float)) or p[3] < 12000:
+                q.append(p)
+                last = p[0]
+        pts = q
+        # 整天只在同一國上空的多半是國內線；但換日時剛好已飛到當地上空的國際航班要保留
+        if len({zone(p[1], p[2]) for p in pts}) < 2 and not any(re.sub(r'^([A-Z]{3})0+', r'\1', c or '') in world_calls() for c in {p[5] for p in pts}):
+            return None
+    return (j['icao'], (j.get('r'), j.get('t'), pts)) if (keep or far) and len(pts) > 20 else None
 
 
 def km(a, b):
     return math.hypot((a[0] - b[0]) * math.cos(math.radians((a[1] + b[1]) / 2)), a[1] - b[1]) * 111.2
 
 
-def visits(P):
+def visits(P, ports=AIRPORT):
     """依時間列出飛機低空或在地面出現過的機場：[機場, 起始索引, 結束索引]。"""
     out = []
     for i, p in enumerate(P):
         if not (p[5] or (p[3] is not None and p[3] < 4500)):
             continue
-        near = min(AIRPORT, key=lambda k: abs(AIRPORT[k][0] - p[1]) + abs(AIRPORT[k][1] - p[2]))
+        near = min(ports, key=lambda k: abs(ports[k][0] - p[1]) + abs(ports[k][1] - p[2]))
         if near == 'UKB' and not p[5] and km(p[1:3], AIRPORT['UKB']) > 8:
             near = 'KIX'  # 關西的進場航線會繞過神戶外海
-        if km(p[1:3], AIRPORT[near]) > (6 if p[5] else 26 if near == 'KIX' else 15):
+        if km(p[1:3], ports[near]) > (6 if p[5] else 26 if near == 'KIX' else 15):
             continue
-        if out and P[i][0] - P[out[-1][2]][0] < 600 and (out[-1][0] == near or not p[5] and km(p[1:3], AIRPORT[out[-1][0]]) < 15):
+        if out and P[i][0] - P[out[-1][2]][0] < 600 and (out[-1][0] == near or not p[5] and km(p[1:3], ports[out[-1][0]]) < 15):
             out[-1][2] = i
             if p[5]:
                 out[-1][0] = near  # 在地面時才最準
@@ -178,18 +252,18 @@ def visits(P):
     k = 0
     while k + 1 < len(out):
         x, y = out[k], out[k + 1]
-        if x[0] != y[0] and km(AIRPORT[x[0]], AIRPORT[y[0]]) < 40 and P[y[1]][0] - P[x[2]][0] < 1500 and air(x) != air(y):
+        if x[0] != y[0] and km(ports[x[0]], ports[y[0]]) < 40 and P[y[1]][0] - P[x[2]][0] < 1500 and air(x) != air(y):
             out[k:k + 2] = [[y[0] if air(x) else x[0], x[1], y[2]]]
         else:
             k += 1
     return out
 
 
-def legs(P):
-    """找出台灣與日本之間的航段，回傳 (航班號, 起, 迄, 起飛時間, 點)。"""
-    v = visits(P)
+def legs(P, ports=AIRPORT, hours=6, least=2400):
+    """找出台灣與其他機場之間的航段，回傳 (航班號, 起, 迄, 起飛時間, 點)。"""
+    v = visits(P, ports)
     for x, y in zip(v, v[1:]):
-        if (x[0] in TW) == (y[0] in TW) or not 2400 < P[y[1]][0] - P[x[2]][0] < 6 * 3600:
+        if (side(x[0]) == side(y[0]) if ports is WORLD else (x[0] in TW) == (y[0] in TW)) or not least < P[y[1]][0] - P[x[2]][0] < hours * 3600:
             continue
         names = {}
         for p in P[x[2]:y[1] + 1]:
@@ -203,7 +277,7 @@ def legs(P):
         while s > x[1] and P[s - 1][5] and P[i][0] - P[s - 1][0] < 2400:
             s -= 1
         e = y[1]
-        near = AIRPORT[y[0]]
+        near = ports[y[0]]
         if e > x[2] + 1 and P[e][0] - P[e - 1][0] > 900 and not P[e - 1][5]:
             # 進場最後一段收不到訊號、之後才在地面出現：由最後位置推算落地
             q, d = P[e - 1], km(P[e - 1][1:3], near)
@@ -217,14 +291,14 @@ def legs(P):
         d = km(q[1:3], near)
         if not q[5] and d > 4:  # 最後一段沒有訊號，推算落地
             Q = Q + [(q[0] + d / 300 * 3600, near[0], near[1], 0, 130, True, q[6])]
-        home = AIRPORT[x[0]]
+        home = ports[x[0]]
         d = km(a[1:3], home)
         if not a[5] and d > 4:  # 起飛後一段時間才收到訊號，推算起飛
             Q = [(a[0] - d / 330 * 3600, home[0], home[1], 0, 130, True, a[6])] + Q
         yield n, x[0], y[0], Q[0][0] if Q[0] is not a else P[i][0], Q
 
 
-def simplify(P, A, B, base):
+def simplify(P, A, B, base, ports=AIRPORT, loose=.8):
     a = 0
     while a + 1 < len(P) and P[a + 1][5] and km(P[a][1:3], P[a + 1][1:3]) < .015:
         a += 1
@@ -265,16 +339,105 @@ def simplify(P, A, B, base):
         for i in range(a + 1, b):
             u = (Q[i][0] - Q[a][0]) / ((Q[b][0] - Q[a][0]) or 1)
             x, y, z = (Q[a][n] + (Q[b][n] - Q[a][n]) * u for n in (1, 2, 3))
-            near = min(km(Q[i][1:3], AIRPORT[A]), km(Q[i][1:3], AIRPORT[B]))
-            tol = .03 if Q[i][5] else min(.05 + near * .006, .8)
-            er = max(km((x, y), Q[i][1:3]) / tol, abs(z - Q[i][3]) / (120 if near < 40 else 300))
+            near = min(km(Q[i][1:3], ports[A]), km(Q[i][1:3], ports[B]))
+            tol = (.03 if Q[i][5] else min(.05 + near * .006, loose)) if loose < 1 else (.25 if Q[i][5] else min(.25 + near * .02, loose))
+            er = max(km((x, y), Q[i][1:3]) / tol, abs(z - Q[i][3]) / (120 if near < 40 else 300) / (1 if loose < 1 else 3))
             if er > worst:
                 worst, m = er, i
         if m is not None:
             keep.add(m)
             stack += [(a, m), (m, b)]
-    return [[round((Q[i][0] - base) / 60, 2), round(Q[i][1], 4), round(Q[i][2], 4),
+    dp, ds = (2, 4) if loose < 1 else (1, 3)
+    return [[round((Q[i][0] - base) / 60, dp), round(Q[i][1], ds), round(Q[i][2], ds),
              int(round(Q[i][3] / 25) * 25), int(round(Q[i][4])), int(Q[i][5])] for i in sorted(keep)]
+
+
+JPC = set(PREFIX.values())
+
+
+def far_km(a, b):
+    f = math.radians
+    h = math.sin(f(b[1] - a[1]) / 2) ** 2 + math.cos(f(a[1])) * math.cos(f(b[1])) * math.sin(f(b[0] - a[0]) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))
+
+
+def build_world(day, load):
+    """某個 UTC 日起飛、台日韓美加互飛的航班；需要當天與後一個 UTC 日。"""
+    x, y = load(day), load(day + timedelta(1))
+    if x is None or y is None:
+        return None
+    base, out = datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp(), {}
+    for h in x.keys() | y.keys():
+        reg, typ = (x.get(h) or y.get(h))[:2]
+        if typ in FREIGHT:
+            continue
+        P = sorted({p[0]: (p[0], p[1] % 360, p[2], 0 if p[3] == 'ground' else p[3], p[4], p[3] == 'ground', p[5])
+                    for d in (x, y) if h in d for p in d[h][2]}.values(), key=lambda p: p[0])
+        for n, A, B, off, L in legs(P, WORLD, 18.5, 1200):
+            if not 0 <= (off - base) / 60 < 1440:
+                continue
+            air, c = [q for q in L if not q[5]], side(A) + side(B)
+            h = (air[-1][0] - air[0][0]) / 3600 if air else 0
+            d = far_km(WORLD[A], WORLD[B])
+            # 中途去過別的機場（例如香港）但沒收到訊號的，飛行時間會不合理
+            if not d / 1250 < h < d / 650 + 1.1 or 'T' in c and 'N' in c and 'GUM' not in (A, B) and n[:2] not in LONG or n[:2] == 'CX' and 'N' in c:
+                continue
+            p = simplify(L, A, B, base, WORLD, 2.5)
+            if p and (n not in out or len(p) > len(out[n]['p'])):
+                out[n] = {'a': A, 'b': B, 'ty': kind(typ, n), 'reg': reg or '', 'p': p}
+    return dict(sorted(out.items()))
+
+
+def world_days():
+    """以資料夾裡實際有的檔案為準。"""
+    try:
+        return sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, 'w')) if re.match(r'\d{4}-\d\d-\d\d\.js$', f))
+    except FileNotFoundError:
+        return []
+
+
+def save_world(day, v):
+    """tracks/w/：檔名為起飛的 UTC 日期，時間為當天 UTC 0 點起的分鐘。"""
+    W, f = os.path.join(ROOT, 'w'), day.isoformat()
+    os.makedirs(W, exist_ok=True)
+    open(os.path.join(W, f + '.js'), 'w', encoding='utf-8').write(
+        '// adsb.lol 公開 ADS-B 紀錄，已挑選航班並簡化；以 ODbL 1.0 提供\n' + f"(window.TRW=window.TRW||{{}})['{f}']={json.dumps(v, separators=(',', ':'), ensure_ascii=False)};\n")
+    ds = sorted(set(world_days()) | {f})
+    for d in [d for d in ds if d < (date.fromisoformat(ds[-1]) - timedelta(KEEPW)).isoformat()]:
+        ds.remove(d)
+        if os.path.exists(os.path.join(W, d + '.js')):
+            os.remove(os.path.join(W, d + '.js'))
+
+
+def world_summary():
+    """近三週的航班清單 tracks/w/flights.js。"""
+    W, by, ds = os.path.join(ROOT, 'w'), {}, world_days()
+    os.makedirs(W, exist_ok=True)
+    open(os.path.join(W, 'index.js'), 'w', encoding='utf-8').write('// 有紀錄的起飛日期（UTC）\nwindow.WDAYS=' + json.dumps(ds, separators=(',', ':')) + ';\n')
+    for d in ds[-21:]:
+        t = open(os.path.join(W, d + '.js'), encoding='utf-8').read()
+        for n, k in json.loads(t[t.index("']=") + 3:t.rindex(';')]).items():
+            air = [p for p in k['p'] if not p[5]]
+            if air:
+                by.setdefault(n, []).append((d, k['a'], k['b'], k['ty'], round(air[0][0]), round(air[-1][0])))
+    out = []
+    for n, v in by.items():
+        pair = max({r[1:3] for r in v}, key=lambda q: sum(r[1:3] == q for r in v))
+        v = [r for r in v if r[1:3] == pair]
+        if len(v) < 2:
+            continue
+        seen = {r[0] for r in v}
+        if not seen & set(ds[-2:]) and len(seen) >= 5 and len(seen) > .8 * (ds.index(max(seen)) - ds.index(min(seen)) + 1):
+            continue  # 原本天天飛、最近兩天都沒出現：多半是換了班號或停飛
+        med = lambda i: sorted(r[i] for r in v)[len(v) // 2]
+        ty = max({r[3] for r in v}, key=lambda q: (q != '?', sum(r[3] == q for r in v)))
+        out.append([n, *pair, ty, med(4), med(5) - med(4), sum(1 << d for d in {date.fromisoformat(r[0]).weekday() for r in v}), len(v)])
+    out.sort(key=lambda r: (r[0][:2], int(r[0][2:])))
+    os.makedirs(W, exist_ok=True)
+    open(os.path.join(W, 'flights.js'), 'w', encoding='utf-8').write(
+        '// 近三週台日韓美加互飛的航班：[航班, 起, 迄, 機型, 起飛中位數（UTC 分鐘）, 飛行分鐘, 星期（UTC，位元，週一起）, 次數]\nwindow.FLW=[\n' +
+        ',\n'.join(json.dumps(r, separators=(',', ':')) for r in out) + '];\n')
+    return len(out)
 
 
 def build(day, load):
@@ -285,7 +448,7 @@ def build(day, load):
     base = datetime(day.year, day.month, day.day, tzinfo=timezone(timedelta(hours=8))).timestamp()
     out = {}
     for h in x.keys() | y.keys():
-        pts = [p for p in (x[h][2] if h in x else []) + (y[h][2] if h in y else []) if base - 3600 < p[0] < base + 86400 + 6 * 3600]
+        pts = [p for p in (x[h][2] if h in x else []) + (y[h][2] if h in y else []) if base - 3600 < p[0] < base + 86400 + 6 * 3600 and 115 < p[1] < 150 and 18 < p[2] < 48]
         if not pts:
             continue
         reg, typ = (y.get(h) or x.get(h))[:2]
@@ -293,7 +456,7 @@ def build(day, load):
             continue
         P = sorted({p[0]: (p[0], p[1], p[2], 0 if p[3] == 'ground' else p[3], p[4], p[3] == 'ground', p[5]) for p in pts}.values(), key=lambda p: p[0])
         for n, A, B, off, L in legs(P):
-            if not 0 <= (off - base) / 60 < 1440:
+            if not 0 <= (off - base) / 60 < 1440 or n[:2] not in JPC:
                 continue
             p = simplify(L, A, B, base)
             if p and (n not in out or len(p) > len(out[n]['p'])):
@@ -408,6 +571,10 @@ def main():
         return cache[d]
     for d in want:
         v = build(d, load)
+        w = build_world(d - timedelta(1), load)
+        if w and len(w) >= 200:
+            save_world(d - timedelta(1), w)
+            print(d - timedelta(1), '（UTC）地球儀國際航班', len(w), '班', flush=True)
         for k in [k for k in cache if k < d]:
             del cache[k]
         if not v or len(v) < 60:
@@ -425,6 +592,7 @@ def main():
         if re.match(r'\d{4}-\d\d-\d\d[\d_-]*\.js$', f) and f[:-3] not in ix.values() and ix:
             os.remove(os.path.join(ROOT, f))
     print('歷史索引：%d 筆，航班清單：%d 個' % summary())
+    print('地球儀航班清單：%d 個' % world_summary())
 
 
 if __name__ == '__main__':
