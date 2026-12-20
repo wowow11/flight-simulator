@@ -1,6 +1,6 @@
 // 台日航班模擬器的即時資料轉接站（Cloudflare Workers）
 // 資料：adsb.lol 公開 API（ODbL 1.0）。只處理台灣與日本之間的航班（清單由 tools/make_worker.py 產生）。
-// 開網頁時回傳即時位置（共用 15 秒）；另外約每 2 分鐘記錄一次位置，供網頁畫出先前的航跡。
+// 開網頁時回傳即時位置（共用約 15 秒）；另外約每 2 分鐘記錄一次位置，供網頁畫出先前的航跡。
 // 記錄由排程和網頁查詢共同觸發；有 KV 就存 KV，沒有就暫存在 Cloudflare 的快取。
 const POINTS = [[25.3, 122], [28.5, 127], [31.5, 131.5], [34, 136], [35.6, 140], [42.3, 141]];
 // <calls>
@@ -14,48 +14,65 @@ const HEAD = { 'content-type': 'application/json', 'access-control-allow-origin'
 const KEEP = 6.5 * 3600; // 航跡保留秒數
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { ...HEAD, ...h } });
 
-async function near([lat, lon]) {
-  for (let i = 0; i < 2; i++) {
-    try {
-      const r = await fetch(`https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`, {
-        headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(8000) });
-      if (r.ok) return (await r.json()).ac || [];
-    } catch {}
-    if (!i) await new Promise(ok => setTimeout(ok, 700));
-  }
-  return null;
+// 每個查詢圈各自保留最後一次成功的結果（只放在快取，最多用 3 分鐘）。
+// 某一圈查不到時沿用舊的，其他圈不受影響；每次只更新最舊的幾圈，減少對 adsb.lol 的查詢。
+const HOLD = 180, mem = [];
+const ckey = i => new Request('https://flight-live.store/circle-' + i);
+async function load(i) {
+  let c = mem[i] || { t: 0 };
+  try { const r = await caches.default.match(ckey(i)); if (r) { const d = await r.json(); if (d.t > c.t || (d.wait || 0) > (c.wait || 0)) c = d; } } catch {}
+  return c;
+}
+async function save(i, c) {
+  mem[i] = c;
+  try { await caches.default.put(ckey(i), new Response(JSON.stringify(c), { headers: { 'cache-control': 'public, max-age=' + HOLD } })); } catch {}
 }
 
-// 全部查詢都失敗時回傳 null
-async function live() {
-  const list = [];
-  for (const p of POINTS) list.push(await near(p));
-  if (list.every(x => x === null)) return null;
-  const out = new Map(), biz = new Map(), mil = new Map();
-  for (const x of list.flatMap(x => x || [])) {
+function pick(list) {
+  const ac = [], biz = [], mil = [];
+  for (const x of list) {
     if (x.lat == null) continue;
-    if ((x.dbFlags || 0) & 1) {
-      const age = x.seen_pos ?? 0, old = mil.get(x.hex), g = x.alt_baro === 'ground';
-      if (x.category !== 'A7' && age < 60 && !(old && old.age <= age)) mil.set(x.hex, { f: JETS.has(x.t) ? '' : (x.flight || '').trim(), t: x.t || '', lat: +x.lat.toFixed(3), lon: +x.lon.toFixed(3),
-        alt: g ? 'ground' : x.alt_baro ?? 0, gs: Math.round(x.gs ?? 0), trk: Math.round(x.track ?? x.true_heading ?? 0), vr: x.baro_rate ?? x.geom_rate ?? 0, age });
-      continue;
-    }
-    if (JETS.has(x.t)) {
-      const age = x.seen_pos ?? 0, old = biz.get(x.hex);
-      if (x.alt_baro !== 'ground' && age < 60 && !(old && old.age <= age)) biz.set(x.hex, { t: x.t, lat: +x.lat.toFixed(3), lon: +x.lon.toFixed(3),
-        alt: x.alt_baro ?? 0, gs: Math.round(x.gs ?? 0), trk: Math.round(x.track ?? x.true_heading ?? 0), vr: x.baro_rate ?? x.geom_rate ?? 0, age });
-      continue;
-    }
-    if (!want(x.flight || '')) continue;
-    const age = x.seen_pos ?? 0, old = out.get(x.hex);
-    if (old && old.age <= age) continue;
-    out.set(x.hex, { h: x.hex, f: x.flight.trim(), r: x.r || '', t: x.t || '', lat: x.lat, lon: x.lon, alt: x.alt_baro ?? 0,
-      gs: x.gs ?? 0, trk: x.track ?? x.true_heading, vr: x.baro_rate ?? x.geom_rate ?? 0, age });
+    const age = x.seen_pos ?? 0, jet = JETS.has(x.t), g = x.alt_baro === 'ground';
+    const p = { h: x.hex, t: x.t || '', lat: +x.lat.toFixed(3), lon: +x.lon.toFixed(3), alt: x.alt_baro ?? 0, gs: Math.round(x.gs ?? 0),
+      trk: Math.round(x.track ?? x.true_heading ?? 0), vr: x.baro_rate ?? x.geom_rate ?? 0, age };
+    if ((x.dbFlags || 0) & 1) { if (x.category !== 'A7' && age < 60) mil.push({ ...p, f: jet ? '' : (x.flight || '').trim() }); }
+    else if (jet) { if (!g && age < 60) biz.push(p); }
+    else if (want(x.flight || '')) ac.push({ ...p, f: x.flight.trim(), r: x.r || '', lat: x.lat, lon: x.lon, gs: x.gs ?? 0, trk: x.track ?? x.true_heading });
   }
-  const ac = [...out.values()];
-  ac.mil = [...mil.values()];
-  ac.biz = [...biz.values()]; // 只放進即時回應，JSON 化 ac 時不會帶到，所以不會被存下來
-  return ac;
+  return { ac, biz, mil };
+}
+
+async function refresh(i, c) {
+  const now = Date.now() / 1000, [lat, lon] = POINTS[i];
+  let err, wait = now + 20;
+  try {
+    const r = await fetch(`https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`, {
+      headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(8000) });
+    if (r.ok) { c = { t: Date.now() / 1000, ...pick((await r.json()).ac || []) }; await save(i, c); return c; }
+    err = r.status;
+    if (err === 429 || err === 403) wait = now + Math.min(600, Math.max(60, +r.headers.get('retry-after') || 60)); // 對方要求放慢就照做
+  } catch (e) { err = e.name === 'TimeoutError' ? 'timeout' : 'network'; }
+  c = { ...c, err, wait };
+  await save(i, c);
+  return c;
+}
+
+// n：這次最多更新幾圈。全部都沒有可用資料時回傳 null
+async function live(n) {
+  const cs = await Promise.all(POINTS.map((_, i) => load(i))), t0 = Date.now() / 1000;
+  const todo = cs.map((c, i) => i).filter(i => t0 - cs[i].t > 14 && !(cs[i].wait > t0)).sort((a, b) => cs[a].t - cs[b].t);
+  const old = cs.filter(c => t0 - c.t > 60).length;
+  for (const i of todo.slice(0, Math.max(n, Math.min(4, old)))) cs[i] = await refresh(i, cs[i]);
+  const now = Date.now() / 1000, ok = cs.filter(c => c.ac && now - c.t < HOLD);
+  const src = cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]); // 各圈：幾秒前的資料、最近一次的錯誤
+  if (!ok.length) return { src };
+  const merge = k => {
+    const m = new Map();
+    for (const c of ok) for (const x of c[k]) { const age = x.age + now - c.t, o = m.get(x.h); if (!o || age < o.age) m.set(x.h, { ...x, age: Math.round(age * 10) / 10 }); }
+    return [...m.values()];
+  };
+  const anon = ({ h, ...x }) => x; // 公務機與軍機不送出識別碼
+  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), src };
 }
 
 const EMPTY = () => ({ t: 0, ac: [], trail: {} });
@@ -96,7 +113,7 @@ export default {
     const q = new URL(request.url).searchParams, hex = q.get('trace');
     if (q.has('status')) { // 診斷用
       const s = await read(env);
-      return json({ version: 5, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null,
+      return json({ version: 6, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null,
         points: Object.fromEntries(Object.entries(s.trail).map(([h, a]) => [a.f || h, (a.p || a).length])) });
     }
     if (hex !== null) {
@@ -111,19 +128,19 @@ export default {
     const cache = caches.default, key = new Request(new URL('/live', request.url));
     const hit = await cache.match(key);
     if (hit) return hit;
-    let ac = await live();
+    const L = await live(2), ac = L.ac;
     if (!ac) { // 來源暫時沒有回應：改用最近 10 分鐘內的紀錄
       const s = await read(env), old = Date.now() / 1000 - s.t;
-      if (old > 600) return json({ error: 'adsb.lol unavailable' }, 502);
-      return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })) });
+      if (old > 600) return json({ error: 'adsb.lol unavailable', src: L.src }, 502);
+      return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })), src: L.src });
     }
-    const res = json({ v: 5, ac, biz: ac.biz, mil: ac.mil }, 200, { 'cache-control': 'public, max-age=15' });
+    const res = json({ v: 5, ac, biz: L.biz, mil: L.mil, src: L.src }, 200, { 'cache-control': 'public, max-age=12' });
     ctx.waitUntil(Promise.all([cache.put(key, res.clone()), record(env, ac, 'page').catch(e => console.log('record', e))]));
     return res;
   },
 
   async scheduled(event, env, ctx) {
-    const ac = await live();
+    const { ac } = await live(6);
     if (ac) await record(env, ac, 'cron');
   }
 };
