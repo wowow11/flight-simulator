@@ -1,5 +1,5 @@
 // 台日航班模擬器的即時資料轉接站（Cloudflare Workers）
-// 資料：adsb.lol 公開 API（ODbL 1.0）。只處理台灣與日本之間的航班（清單由 tools/make_worker.py 產生）。
+// 資料：adsb.lol 公開 API（ODbL 1.0）。台日航班（清單由 tools/make_worker.py 產生）會記錄航跡；其他飛機只轉送目前位置，不記錄。
 // 開網頁時回傳即時位置（共用約 15 秒）；另外約每 2 分鐘記錄一次位置，供網頁畫出先前的航跡。
 // 記錄由排程和網頁查詢共同觸發；有 KV 就存 KV，沒有就暫存在 Cloudflare 的快取。
 const POINTS = [[25.3, 122], [28.5, 127], [31.5, 131.5], [34, 136], [35.6, 140], [42.3, 141]];
@@ -13,6 +13,8 @@ const FARC = new Set('AAL167 AAL168 AAL169 AAL170 AAL175 AAL176 AAL26 AAL27 AAL2
 const want = c => CALLS.has(c.trim().replace(/^([A-Z]{3})0+/, '$1'));
 // 公務機：只回傳機型與位置，不含機號、呼號，也不寫入航跡紀錄；停在地面的不列
 // 軍機（資料庫標示 military 且自行廣播位置者）：呼號、機型與位置，同樣不寫入紀錄；直升機不列
+// 其他客機（航空公司班號）：呼號、機號、機型與位置，不寫入紀錄；私人飛機比照公務機，只送機型與位置。兩者都只列空中的飛機
+const AIRLINE = /^[A-Z]{3}\d{1,4}[A-Z]?$/;
 const JETS = new Set('GLF4 GLF5 GLF6 GA5C GA6C GA7C GA8C G280 GLEX GL5T GL7T CL30 CL35 CL60 FA7X FA8X FA6X F900 F2TH C25A C25B C25C C25M C510 C525 C56X C560 C680 C68A C700 C750 E50P E55P E545 E550 E35L LJ45 LJ60 LJ75 H25B HDJT PC24 BE40'.split(' '));
 const HEAD = { 'content-type': 'application/json', 'access-control-allow-origin': '*' };
 const KEEP = 6.5 * 3600; // 航跡保留秒數
@@ -44,7 +46,7 @@ async function hold(r) {
 async function unhold() { const c = await load('lim'); if (c.n) await save('lim', { t: Date.now() / 1000, n: 0, wait: 0 }, 1800); }
 
 function pick(list) {
-  const ac = [], biz = [], mil = [], lh = [];
+  const ac = [], biz = [], mil = [], lh = [], ot = [], pv = [];
   for (const x of list) {
     if (x.lat == null) continue;
     const age = x.seen_pos ?? 0, jet = JETS.has(x.t), g = x.alt_baro === 'ground';
@@ -54,8 +56,9 @@ function pick(list) {
     else if (jet) { if (!g && age < 60) biz.push(p); }
     else if (want(x.flight || '')) ac.push({ ...p, f: x.flight.trim(), r: x.r || '', lat: x.lat, lon: x.lon, gs: x.gs ?? 0, trk: x.track ?? x.true_heading });
     else if (FARC.has((x.flight || '').trim().replace(/^([A-Z]{3})0+/, '$1'))) lh.push({ ...p, f: x.flight.trim(), r: x.r || '' });
+    else if (!g && x.alt_baro != null && age < 60) { const f = (x.flight || '').trim(); if (AIRLINE.test(f)) ot.push({ ...p, f, r: x.r || '' }); else pv.push(p); }
   }
-  return { ac, biz, mil, lh };
+  return { ac, biz, mil, lh, ot, pv };
 }
 
 async function refresh(i, c) {
@@ -91,7 +94,7 @@ async function live(n) {
     return [...m.values()];
   };
   const anon = ({ h, ...x }) => x; // 公務機與軍機不送出識別碼
-  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), src, limit };
+  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), ot: merge('ot').map(anon), pv: merge('pv').map(anon), src, limit };
 }
 
 // 全球軍機：一次查詢全部。只送出呼號、機型、登記國與位置，不送出識別碼，也不存進航跡紀錄。
@@ -189,7 +192,7 @@ export default {
     const q = new URL(request.url).searchParams, hex = q.get('trace');
     if (q.has('status')) { // 診斷用
       const s = await read(env);
-      return json({ version: 10, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
+      return json({ version: 11, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
         points: Object.fromEntries(Object.entries(s.trail).map(([h, a]) => [a.f || h, (a.p || a).length])) });
     }
     if (hex !== null) {
@@ -205,7 +208,7 @@ export default {
       const s = await read(env), now = Date.now() / 1000, cs = await Promise.all(POINTS.map((_, i) => load(i))), lim = await limited();
       let m = await load('mil');
       if (env.KV && now - m.t > 120) { const k = await env.KV.get('mil', 'json'); if (k && k.t > m.t) m = k; }
-      return json({ version: 10, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
+      return json({ version: 11, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
         mil: m.gm && now - m.t < MKEEP ? [Math.round(now - m.t), m.gm.length] : null, trail: s.t ? Math.round(now - s.t) : null });
     }
     if (q.has('photo')) return photo(q.get('photo').toUpperCase());
@@ -219,7 +222,7 @@ export default {
       if (old > 600) return json({ error: 'adsb.lol unavailable', src: L.src, limit: L.limit }, 502);
       return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })), src: L.src, limit: L.limit });
     }
-    const res = json({ v: 5, ac, biz: L.biz, mil: L.mil, lh: L.lh, src: L.src, limit: L.limit }, 200, { 'cache-control': 'public, max-age=14' });
+    const res = json({ v: 6, ac, biz: L.biz, mil: L.mil, lh: L.lh, ot: L.ot, pv: L.pv, src: L.src, limit: L.limit }, 200, { 'cache-control': 'public, max-age=14' });
     ctx.waitUntil(Promise.all([cache.put(key, res.clone()), record(env, ac, 'page').catch(e => console.log('record', e))]));
     return res;
   },

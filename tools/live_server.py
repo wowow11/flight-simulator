@@ -48,6 +48,9 @@ lock, cache = threading.Lock(), {'t': 0, 'body': b''}
 JETS = set('GLF4 GLF5 GLF6 GA5C GA6C GA7C GA8C G280 GLEX GL5T GL7T CL30 CL35 CL60 FA7X FA8X FA6X F900 F2TH C25A C25B C25C C25M C510 C525 C56X C560 C680 C68A C700 C750 E50P E55P E545 E550 E35L LJ45 LJ60 LJ75 H25B HDJT PC24 BE40'.split())
 
 
+AIRLINE = re.compile(r'^[A-Z]{3}\d{1,4}[A-Z]?$')
+
+
 def query(p):
     q = urllib.request.Request('https://api.adsb.lol/v2/lat/%s/lon/%s/dist/250' % p,
                                headers={'User-Agent': 'flight-simulator (personal, non-commercial)'})
@@ -58,7 +61,7 @@ def query(p):
 def live():
     with lock:
         if time.time() - cache['t'] > TTL:
-            out, biz, mil, lh, fail = {}, {}, {}, {}, 0
+            out, biz, mil, lh, ot, pv, fail = {}, {}, {}, {}, {}, {}, 0
             for p in POINTS:
                 try:
                     for x in query(p):
@@ -80,12 +83,20 @@ def live():
                                                  'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
                         elif x.get('lat') is not None and re.sub(r'^([A-Z]{3})0+', r'\1', (x.get('flight') or '').strip()) in FAR:
                             lh[x['hex']] = {'f': x['flight'].strip(), 'lat': x['lat'], 'lon': x['lon'], 'alt': x.get('alt_baro', 0), 'gs': x.get('gs', 0), 'trk': x.get('track', x.get('true_heading', 0)), 'age': x.get('seen_pos', 0)}
+                        elif x.get('lat') is not None and x.get('alt_baro') not in (None, 'ground') and x.get('seen_pos', 0) < 60:
+                            # 其他客機：呼號、機號、機型與位置；私人飛機只有機型與位置。都不記錄
+                            age, f = x.get('seen_pos', 0), (x.get('flight') or '').strip()
+                            p = {'t': x.get('t', ''), 'lat': round(x['lat'], 3), 'lon': round(x['lon'], 3), 'alt': x['alt_baro'], 'gs': round(x.get('gs', 0)),
+                                 'trk': round(x.get('track', x.get('true_heading', 0)) or 0), 'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
+                            d = ot if AIRLINE.match(f) else pv
+                            if x['hex'] not in d or age < d[x['hex']]['age']:
+                                d[x['hex']] = {**p, 'f': f, 'r': x.get('r', '')} if d is ot else p
                 except Exception as e:
                     fail += 1
                     print('查詢失敗：', e)
             if fail == len(POINTS):
                 return None
-            cache.update(t=time.time(), body=json.dumps({'v': 5, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values()), 'lh': list(lh.values())}).encode())
+            cache.update(t=time.time(), body=json.dumps({'v': 6, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values()), 'lh': list(lh.values()), 'ot': list(ot.values()), 'pv': list(pv.values())}).encode())
         return cache['body']
 
 
