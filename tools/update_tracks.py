@@ -225,7 +225,7 @@ def region(o, a):
 
 
 KDAY = {}  # 當天的航段：呼號 → {T 台灣國內、J 日本國内、I 國際}
-CALL = re.compile(r'^[A-Z]{3}\d{1,4}[A-Z]?$')
+CALL = re.compile(r'^[A-Z]{3}\d[A-Z0-9]{0,3}$')
 
 
 def note_kinds(j):
