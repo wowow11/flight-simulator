@@ -47,7 +47,6 @@ TWIN = [{'TPE', 'TSA'}, {'KHH', 'TNN'}, {'KIX', 'UKB'}, {'ICN', 'GMP'}, {'LAX', 
 HEX = re.compile(r'trace_full_(8[4-8]|899|7[1568]|a|c0)')  # 美國、加拿大、 日本、台灣、泰國、韓國、馬來西亞、新加坡、香港註冊
 ALWAYS = re.compile(r'^(CAL|EVA|SJX|TTW|APJ|JJP|MDA|UIA)\d')
 ANY = re.compile('^(' + '|'.join({**PREFIX, **PREFIXW}) + r')\d')
-HEXK = re.compile(r'^(8[4-7]|899)')  # 日本、台灣註冊：用來分類國內線
 ASIA = re.compile(rb'\[[\d.]+,\s*-?[\d.]+,\s*1[12345]\d\.')
 
 
@@ -126,7 +125,6 @@ def fetch(d):
         base = (f'https://github.com/adsblol/globe_history_{d.year}/releases/download/'
                 f'v{s}-planes-readsb-{kind}-0/v{s}-planes-readsb-{kind}-0.tar')
         n, out, known = 0, {}, known_calls()
-        KDAY.clear()
         try:
             with tarfile.open(fileobj=io.BufferedReader(Parts(base), 1 << 20), mode='r|') as t:
                 for m in t:
@@ -146,7 +144,6 @@ def fetch(d):
             print('  下載失敗：', e)
             n = 0  # 只下載到一半的資料不使用
         if n > 1500:
-            print('  呼號分類：%d 個' % save_kinds(d), flush=True)
             return out
     return None
 
@@ -215,81 +212,11 @@ def zone(o, a):
     return 'O'
 
 
-def region(o, a):
-    """T：台灣（含澎湖、金門、馬祖），J：日本，O：其他。金門附近也包含廈門，兩岸航班可能被當成國內線。"""
-    if 119.2 < o < 122.5 and 21.5 < a < 25.6 or km((o, a), (118.36, 24.43)) < 50 or km((o, a), (119.96, 26.2)) < 40:
-        return 'T'
-    if (129 < o < 146.5 and 30 < a < 46 or 122.6 < o < 132 and 24 < a < 33) and not (o < 130.5 and a > 34.5) and not (o < 139.5 and a > 42.5):
-        return 'J'
-    return 'O'
-
-
-KDAY = {}  # 當天的航段：呼號 → {T 台灣國內、J 日本國内、I 國際}
-CALL = re.compile(r'^[A-Z]{3}\d[A-Z0-9]{0,3}$')
-
-
-def note_kinds(j):
-    """找出這架飛機當天的每一段航程（兩次低空或在地面之間），依兩端所在地區記下呼號是國內線還是國際線。"""
-    t0, cs, sites, q = j['timestamp'], None, [], None  # 停留地點：[經度, 緯度, 開始, 結束, 開始時的呼號]
-
-    def add(o, a, t, t2, c):
-        s = sites[-1] if sites else None
-        if s and t - s[3] < 1800 and km((o, a), s[:2]) < 40:
-            s[3] = t2
-        else:
-            sites.append([o, a, t, t2, c])
-    for p in j['trace']:
-        x = p[8] if len(p) > 8 else None
-        if isinstance(x, dict) and x.get('flight'):
-            cs = x['flight'].strip()
-        t, o, a, low = t0 + p[0], p[2], p[1], p[3] == 'ground' or isinstance(p[3], (int, float)) and p[3] < 2500
-        # 離島等收不到低空訊號的機場：訊號中斷 20 分鐘以上、又在附近出現，就當作在中斷處降落再起飛
-        if q and t - q[0] > 1200 and km((o, a), q[1:3]) < 80 and isinstance(q[3], (int, float)) and q[3] < 20000:
-            add(q[1], q[2], q[0], t, q[4])
-        q = (t, o, a, p[3], cs)
-        if low:
-            add(o, a, t, t, cs)
-    for x, y in zip(sites, sites[1:]):
-        c = re.sub(r'^([A-Z]{3})0+', r'\1', y[4] or '')
-        if CALL.match(c) and 900 < y[2] - x[3] < 8 * 3600 and km(x[:2], y[:2]) > 60:
-            A, B = region(*x[:2]), region(*y[:2])
-            KDAY.setdefault(c, set()).add(A if A == B and A != 'O' else 'I')
-
-
-def save_kinds(day):
-    """累積各呼號被看到的次數（tracks/kinds.json），並產生網頁用的分類表 tracks/kinds.js。保留 60 天。"""
-    p = os.path.join(ROOT, 'kinds.json')
-    try:
-        old = json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        old = {}
-    d = day.isoformat()
-    for c, ks in KDAY.items():
-        v = old.get(c) or [0, 0, 0, d]
-        for k in ks:
-            v['TJI'.index(k)] += 1
-        v[3] = max(v[3], d)
-        old[c] = v
-    KDAY.clear()
-    cut = (date.fromisoformat(max(v[3] for v in old.values())) - timedelta(60)).isoformat() if old else ''
-    old = {c: v for c, v in sorted(old.items()) if v[3] >= cut}
-    json.dump(old, open(p, 'w', encoding='utf-8'), separators=(',', ':'))
-    out = {k: [] for k in 'TJI'}
-    for c, v in old.items():
-        out['TJI'[max(range(3), key=lambda i: (v[i], -i))]].append(c)
-    open(os.path.join(ROOT, 'kinds.js'), 'w', encoding='utf-8').write(
-        '// 呼號分類（由 adsb.lol 公開 ADS-B 紀錄推得，ODbL 1.0）：T 台灣國內線、J 日本國內線、I 國際線\n'
-        f'window.KND={json.dumps({"d": max(v[3] for v in old.values()) if old else "", **{k: " ".join(v) for k, v in out.items()}}, ensure_ascii=False)};\n')
-    return len(old)
-
-
 def parse(raw, known):
     try:
         j = json.loads(gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw)
     except (OSError, ValueError):
         return None
-    if HEXK.search(j.get('icao', '')):
-        note_kinds(j)
     pts, keep, far, cs, t0, last = [], False, False, None, j['timestamp'], 0
     for p in j['trace']:
         x = p[8] if len(p) > 8 else None

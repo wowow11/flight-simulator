@@ -48,17 +48,6 @@ lock, cache = threading.Lock(), {'t': 0, 'body': b''}
 JETS = set('GLF4 GLF5 GLF6 GA5C GA6C GA7C GA8C G280 GLEX GL5T GL7T CL30 CL35 CL60 FA7X FA8X FA6X F900 F2TH C25A C25B C25C C25M C510 C525 C56X C560 C680 C68A C700 C750 E50P E55P E545 E550 E35L LJ45 LJ60 LJ75 H25B HDJT PC24 BE40'.split())
 
 
-AIRLINE = re.compile(r'^[A-Z]{3}\d[A-Z0-9]{0,3}$')
-BIG = set('A19N A20N A21N A318 A319 A320 A321 A306 A310 A332 A333 A338 A339 A343 A346 A359 A35K A388 B712 B734 B737 B738 B739 B37M B38M B39M B3XM B744 B748 B752 B753 B762 B763 B764 B772 B773 B77L B77W B788 B789 B78X BCS1 BCS3 E170 E175 E75L E75S E190 E195 E290 E295 AT72 AT75 AT76 DH8C DH8D CRJ7 CRJ9 CRJX MD11 C919 AJ27 SU95'.split())
-EMS = {'7700': 'general', '7600': 'nordo', '7500': 'unlawful'}
-
-
-def em_of(x):
-    """飛機自己送出的緊急狀態，沒有時為空字串。"""
-    e = x.get('emergency')
-    return e if e and e != 'none' else EMS.get(str(x.get('squawk', '')), '')
-
-
 def query(p):
     q = urllib.request.Request('https://api.adsb.lol/v2/lat/%s/lon/%s/dist/250' % p,
                                headers={'User-Agent': 'flight-simulator (personal, non-commercial)'})
@@ -69,11 +58,10 @@ def query(p):
 def live():
     with lock:
         if time.time() - cache['t'] > TTL:
-            out, biz, mil, lh, ot, pv, fail, src = {}, {}, {}, {}, {}, {}, 0, {}
+            out, biz, mil, lh, fail = {}, {}, {}, {}, 0
             for p in POINTS:
                 try:
                     for x in query(p):
-                        src[x.get('hex')] = x
                         if x.get('dbFlags', 0) & 1 and x.get('lat') is not None:
                             age = x.get('seen_pos', 0)
                             if x.get('category') != 'A7' and age < 60 and (x['hex'] not in mil or age < mil[x['hex']]['age']):
@@ -92,26 +80,12 @@ def live():
                                                  'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
                         elif x.get('lat') is not None and re.sub(r'^([A-Z]{3})0+', r'\1', (x.get('flight') or '').strip()) in FAR:
                             lh[x['hex']] = {'f': x['flight'].strip(), 'lat': x['lat'], 'lon': x['lon'], 'alt': x.get('alt_baro', 0), 'gs': x.get('gs', 0), 'trk': x.get('track', x.get('true_heading', 0)), 'age': x.get('seen_pos', 0)}
-                        elif x.get('lat') is not None and x.get('alt_baro') not in (None, 'ground') and x.get('seen_pos', 0) < 60:
-                            # 其他客機：呼號、機號、機型與位置；私人飛機只有機型與位置。都不記錄
-                            age, f = x.get('seen_pos', 0), (x.get('flight') or '').strip()
-                            p = {'t': x.get('t', ''), 'lat': round(x['lat'], 3), 'lon': round(x['lon'], 3), 'alt': x['alt_baro'], 'gs': round(x.get('gs', 0)),
-                                 'trk': round(x.get('track', x.get('true_heading', 0)) or 0), 'vr': x.get('baro_rate', x.get('geom_rate', 0)), 'age': age}
-                            big = not AIRLINE.match(f) and (x.get('t') in BIG or re.match(r'^A[345]$', x.get('category') or ''))
-                            d = ot if AIRLINE.match(f) or big else pv
-                            if x['hex'] not in d or age < d[x['hex']]['age']:
-                                d[x['hex']] = {**p, 'f': '' if big else f, 'r': x.get('r', ''), **({'h': x['hex']} if big else {})} if d is ot else p
                 except Exception as e:
                     fail += 1
                     print('查詢失敗：', e)
             if fail == len(POINTS):
                 return None
-            for d in (out, biz, mil, lh, ot, pv):
-                for k, v in d.items():
-                    e = em_of(src.get(k, {}))
-                    if e:
-                        v['em'] = e
-            cache.update(t=time.time(), body=json.dumps({'v': 7, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values()), 'lh': list(lh.values()), 'ot': list(ot.values()), 'pv': list(pv.values())}).encode())
+            cache.update(t=time.time(), body=json.dumps({'v': 5, 'ac': list(out.values()), 'biz': list(biz.values()), 'mil': list(mil.values()), 'lh': list(lh.values())}).encode())
         return cache['body']
 
 

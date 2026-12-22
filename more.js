@@ -75,15 +75,15 @@
   const listen = ic => window.open('https://www.liveatc.net/search/?icao=' + ic, 'liveatc', 'width=520,height=760');
   const atc = (box, k) => {
     const p = window.ATC && ATC[k]; if (!box || !p) return; const f = p[2], t = document.createElement('div'), b = document.createElement('button');
-    for (const [n, x] of [['塔台', f.t], ['地面', f.g], ['進場', f.a], ['ATIS', f.i]]) if (x) { const s = document.createElement('span'), v = document.createElement('b'); v.textContent = x.join('／\u200b'); s.append(n + ' ', v); t.append(s); }
-    if (!t.firstChild) t.textContent = '沒有頻率資料';
+    for (const [n, x] of [['塔台', f.t]]) if (x) { const s = document.createElement('span'), v = document.createElement('b'); v.textContent = x.join('／\u200b'); s.append(n + ' ', v); t.append(s); }
+    if (!t.firstChild) t.textContent = '沒有塔台頻率資料';
     b.textContent = '收聽塔台 ↗'; b.title = '在小視窗開啟 LiveATC.net 的 ' + p[0] + ' 頁面'; b.onclick = () => listen(p[0]);
     box.className = 'atc'; box.replaceChildren(t, b);
   };
   const airport = k => {
     const p = window.ATC && ATC[k]; if (!p) return; dlg ??= el('dialog', 'dg'); const mk = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
     const a = document.createElement('div'), c = mk('button', '關閉'), g = mk('a', '看這個機場的時刻表 →'); g.href = 'globe.html#p=' + k; g.className = 'lk'; c.onclick = () => dlg.close(); atc(a, k);
-    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', '收聽頁由 LiveATC.net 提供，接收站多半由志願者架設，不是每個機場都有。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
+    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', '按「收聽塔台」會開啟 LiveATC.net 的機場頁，選名稱有 Tower 或 TWR 的頻道播放，就是即時的塔台通話。接收站多半由志願者架設，不是每個機場都有。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
   };
   window.MORE = { photo, atc, airport, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
 })();
