@@ -380,7 +380,7 @@ function nightImg(lonAt,myAt){const [y,m,d]=S.d.split('-').map(Number),n=(Date.U
    im.data[q]=4;im.data[q+1]=22;im.data[q+2]=46;im.data[q+3]=175*Math.min(1,Math.max(0,(4-al)/16))}}
  ng.putImageData(im,0,0)}
 function night(){nightImg(u=>view.x+(u*W-W/2)/base,v=>view.y-(v*H-H/2+OY)/base);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(ni,0,0,W,H)}
-function label(s,x,y,a='left',c='#fff'){g.textAlign=a;g.lineWidth=4;g.strokeStyle='#07323fcc';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
+let apR=null;function label(s,x,y,a='left',c='#fff'){if(apR){const w=g.measureText(s).width;apR.push([a==='right'?x-w-2:a==='center'?x-w/2-2:x-2,y-9,w+4,18])}g.textAlign=a;g.lineWidth=4;g.strokeStyle='#07323fcc';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
 // ---- 自訂 logo 與照片：只存在這個瀏覽器 ----
 let PIC={};try{PIC=JSON.parse(localStorage.getItem('flightPics')||'{}')}catch{}
 const PI={};for(const k in PIC)loadPic(k);
@@ -398,13 +398,21 @@ async function bulk(files){const ok=[],no=[];let ns=false;for(const f of files){
  drawCard();$('bm').textContent=[ok.length?`已加入 ${ok.length} 張：${ok.join('、')}。`:'',no.length?`無法對應或開啟：${no.join('、')}。請檢查檔名與格式。`:'',ns?NOSAVE:''].join(' ')}
 function delPic(k){delete PIC[k];delete PI[k];try{localStorage.setItem('flightPics',JSON.stringify(PIC))}catch{}drawCard()}
 // 地圖標籤：公司標誌在最上面，接著航班號、機型；往東放右下、往西放左上
-let JPA=[],dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=70,o=[[8,9,0],[8,-9,0],[-78,0,0],[-78,12,0],[8,24,0],[8,-24,0],[8,40,0]].find(([a,b])=>x+a>2&&x+a+w<W-2&&!tg.some(q=>q[0]<x+a+w&&q[0]+(q[2]||72)>x+a&&Math.abs(q[1]-(y+b))<17+(q[2]?0:22)));if(o){label(code(k),x+o[0],y+o[1]);tg.push([x+o[0],y+o[1],w,17])}}apq=[]};
-function tag(f,x,y,w,me){if(f.ot&&!me&&!PIN.has(f.no)){if((tg.ot||0)>=24)return;tg.ot=(tg.ot||0)+1}if(dense&&!me&&!PIN.has(f.no)){g.font='700 13px Barlow,sans-serif';const a=g.measureText(f.no).width+10,X0=w>0?x:x-a;let t=y;for(let k=0;k<7;k++){t=y+(k%2?-1:1)*Math.ceil(k/2)*20;if(!tg.some(q=>Math.abs(q[0]-X0)<Math.max(a,q[2]||72)&&Math.abs(q[1]-t)<(q[3]||20)))break;if(k===6)return}
-  tg.push([X0,t,a,20]);lamp(f,X0-9,t);g.fillStyle=AL[f.al][1];g.fillRect(X0,t-9,a,18);g.fillStyle='#fff';g.textAlign='left';g.fillText(f.no,X0+5,t+.5);return}
- const type=W>560,h=type?(f.reg?68:52):36,L=PI['L-'+f.al],n=AL[f.al][0],F0='"Noto Sans TC",Barlow,sans-serif';const bx=w>0?x:x-72;let t;for(let k=0;k<24;k++){t=w>0?y:y-h+8;if(!tg.some(q=>Math.abs(q[0]-bx)<72&&Math.abs(q[1]-t)<h+4))break;y+=w*8}tg.push([bx,t]);
- let lx=x;if(L){const q=Math.min(20/L.height,64/L.width),a=L.width*q,b=L.height*q,X0=w>0?x:x-a-8;lx=X0;g.fillStyle='#fff';g.fillRect(X0,t-12,a+8,b+4);g.drawImage(L,X0+4,t-10,a,b)}
- else{g.font='700 13px '+F0;const a=g.measureText(n).width+12,X0=w>0?x:x-a;lx=X0;g.fillStyle=AL[f.al][1];g.strokeStyle='#fff';g.lineWidth=1;g.beginPath();g.rect(X0,t-10,a,18);g.fill();g.stroke();g.fillStyle='#fff';g.textAlign='left';g.fillText(n,X0+6,t)}
- lamp(f,lx-9,t-1);const al=w>0?'left':'right';t+=19;g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';label(f.biz&&!f.ml&&!f.ot?TY[f.ty].n:f.no,x,t,al,me?'#ffb3d3':f.ot?'#c3d3d8':'#fff');if(type&&(!f.biz||f.ml||f.ot))label(TY[f.ty].n,x,t+16,al,'#cfe6ea');if(type&&f.reg&&f.reg!==f.no)label(f.reg,x,t+32,al,'#ffe9a8')}
+let JPA=[],dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=70,o=[[8,9,0],[8,-9,0],[-78,0,0],[-78,12,0],[8,24,0],[8,-24,0],[8,40,0]].find(([a,b])=>x+a>2&&x+a+w<W-2&&!tg.some(q=>q[0]<x+a+w&&q[0]+q[2]>x+a&&q[1]<y+b+8&&q[1]+q[3]>y+b-9));if(o){label(code(k),x+o[0],y+o[1]);tg.push([x+o[0],y+o[1]-9,w,17])}}apq=[]};
+function tag(f,x,y,w,me){const keep=me||PIN.has(f.no);if(f.ot&&!keep){if((tg.ot||0)>=24)return;tg.ot=(tg.ot||0)+1}
+ const full=!dense||keep,type=W>560,F0='"Noto Sans TC",Barlow,sans-serif',LG=PI['L-'+f.al],n=AL[f.al][0],t1=f.biz&&!f.ml&&!f.ot?TY[f.ty].n:f.no,t2=type&&(!f.biz||f.ml||f.ot)?TY[f.ty].n:'',t3=type&&f.reg&&f.reg!==f.no?f.reg:'',fn=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';
+ let bw,bh;if(full){g.font='700 13px '+F0;const bd=LG?Math.min(20/LG.height,64/LG.width)*LG.width+8:g.measureText(n).width+12;g.font=fn;bw=14+Math.max(bd,...[t1,t2,t3].filter(Boolean).map(s=>g.measureText(s).width+6));bh=20+16*(1+!!t2+!!t3)}else{g.font='700 13px Barlow,sans-serif';bw=24+g.measureText(f.no).width;bh=20}
+ // 先放在飛機旁邊；和其他標籤重疊時，往外一圈一圈找空位，找到就畫一條線指回飛機
+ const hit=(X,Y)=>X<2||Y<2||X+bw>W-2||Y+bh>H-2||tg.some(q=>X<q[0]+q[2]+3&&X+bw+3>q[0]&&Y<q[1]+q[3]+2&&Y+bh+2>q[1]);
+ const px=w>0?x-14:x-bw+14,py=w>0?y-10:y-bh+10;let X=px,Y=py,moved=false;
+ if(hit(X,Y)){find:for(const d of[1,2,3,4,5])for(let a=0;a<12;a++){const an=a*Math.PI/6+(w>0?Math.PI/4:-3*Math.PI/4),X1=px+Math.cos(an)*d*(bw*.45+12),Y1=py+Math.sin(an)*d*(bh*.55+10);if(!hit(X1,Y1)){X=X1;Y=Y1;moved=true;break find}}if(!moved&&!keep)return}
+ tg.push([X,Y,bw,bh]);
+ if(moved){const cx=Math.max(X,Math.min(X+bw,x)),cy=Math.max(Y,Math.min(Y+bh,y));g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.lineWidth=3;g.strokeStyle='#07323f99';g.stroke();g.lineWidth=1.3;g.strokeStyle='#ffffffd0';g.stroke();g.beginPath();g.arc(x,y,2.2,0,7);g.fillStyle='#fff';g.fill()}
+ if(!full){lamp(f,X+6,Y+10);g.font='700 13px Barlow,sans-serif';g.fillStyle=AL[f.al][1];g.fillRect(X+14,Y+1,bw-14,18);g.fillStyle='#fff';g.textAlign='left';g.fillText(f.no,X+19,Y+10.5);return}
+ const lx=X+14,cy=Y+10;
+ if(LG){const q=Math.min(20/LG.height,64/LG.width),a=LG.width*q,b=LG.height*q;g.fillStyle='#fff';g.fillRect(lx,cy-12,a+8,b+4);g.drawImage(LG,lx+4,cy-10,a,b)}
+ else{g.font='700 13px '+F0;const a=g.measureText(n).width+12;g.fillStyle=AL[f.al][1];g.strokeStyle='#fff';g.lineWidth=1;g.beginPath();g.rect(lx,cy-10,a,18);g.fill();g.stroke();g.fillStyle='#fff';g.textAlign='left';g.fillText(n,lx+6,cy)}
+ lamp(f,X+6,cy-1);const t=cy+19;g.font=fn;label(t1,lx,t,'left',me?'#ffb3d3':f.ot?'#c3d3d8':'#fff');if(t2)label(t2,lx,t+16,'left','#cfe6ea');if(t3)label(t3,lx,t+(t2?32:16),'left','#ffe9a8')}
 let hits=[],tg=[],ahs=[],G=null;const csg=no=>{const k=Object.keys(PRE).find(k=>PRE[k]===no.slice(0,2));return k?k+no.slice(2):''};
 const apOn=on=>{const s=new Set(S.rt==='core'?['TSA','TPE','HND']:[]);for(const f of on){if(f.biz)continue;s.add(f.a);s.add(f.b)}return[...s]};
 function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,S.t).f);view.x=o;view.y=my(a)}}g.fillStyle='#14708a';g.fillRect(0,0,W,H);
@@ -419,9 +427,9 @@ function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,
  if(sel&&sel.lv&&shown(sel)){const e=estPath(sel.lv);if(e.length){g.strokeStyle='#ff9cc6';g.lineWidth=3;g.setLineDash([9,6]);g.beginPath();e.forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke();g.setLineDash([])}}
  if(sel&&shown(sel)){const s=state(sel,S.t);if(s.f>0){g.strokeStyle='#ff5fa2';g.lineWidth=3;g.beginPath();trail(sel,S.t).forEach(([o,a],i)=>g[i?'lineTo':'moveTo'](X(o),Y(a)));g.stroke()}}
  g.font='500 14px Barlow,"Noto Sans TC",sans-serif';g.textBaseline='middle';
- const aps=apOn(on);ahs=[];for(const k of aps){const[o,a,n]=AP[k],x=X(o),y=Y(a);ahs.push([k,x,y]);if(base*.03>26){const z=1;for(const w of RW[k]){const q=[X(w[0]),Y(w[1]),X(w[2]),Y(w[3])],x1=x+(q[0]-x)*z,y1=y+(q[1]-y)*z,l=Math.hypot(q[2]-q[0],q[3]-q[1])*z;g.save();g.translate(x1,y1);g.rotate(Math.atan2(q[3]-q[1],q[2]-q[0]));const h=Math.max(5,l*w[4]/3000*2.4);g.fillStyle='#93a88aaa';g.fillRect(-h*1.3,-h*1.8,l+h*2.6,h*3.6);g.drawImage(w.tx||=rwTex(w),0,-h/2,l,h);g.restore()}}else{g.save();g.translate(x,y);glyph(g,k,aps.length>3?7.5:9.5,hotAp(k));g.restore()}
+ const aps=apOn(on);ahs=[];apR=[];for(const k of aps){const[o,a,n]=AP[k],x=X(o),y=Y(a);ahs.push([k,x,y]);if(base*.03>26){const z=1;for(const w of RW[k]){const q=[X(w[0]),Y(w[1]),X(w[2]),Y(w[3])],x1=x+(q[0]-x)*z,y1=y+(q[1]-y)*z,l=Math.hypot(q[2]-q[0],q[3]-q[1])*z;g.save();g.translate(x1,y1);g.rotate(Math.atan2(q[3]-q[1],q[2]-q[0]));const h=Math.max(5,l*w[4]/3000*2.4);g.fillStyle='#93a88aaa';g.fillRect(-h*1.3,-h*1.8,l+h*2.6,h*3.6);g.drawImage(w.tx||=rwTex(w),0,-h/2,l,h);g.restore()}}else{g.save();g.translate(x,y);glyph(g,k,aps.length>3?7.5:9.5,hotAp(k));g.restore()}
   if(aps.length>3)apq.push([k,x,y]);else if(k==='HND')W-x<170?label(apn(k),W-8,y+22,'right'):label(apn(k),x+12,y+14);else if(k==='TSA')label(apn(k),x+12,y+18);else if(aps.length>3)apq.push([k,x,y]);else label(apn(k),x-10,y-14,x<100?'left':'right')}
- hits=[];tg=[];const sc=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800));
+ hits=[];tg=apR||[];apR=null;const sc=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800));
  dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
   const me=f.no===S.sel;hits.push([f.no,x,y]);
@@ -582,7 +590,7 @@ function make3(T){
   rd.render(sc,cam);
   // 標籤
   g.clearRect(0,0,W,H);g.textBaseline='middle';g.font='500 14px Barlow,"Noto Sans TC",sans-serif';
-  ahs=[];for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;ahs.push([k,c[0],c[1]]);if(aps.length>3){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}
+  apR=tg;ahs=[];for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;ahs.push([k,c[0],c[1]]);if(aps.length>3){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}apR=null;
   const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
    const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}if(!S.cock)apDraw()}
  const G0={size,draw,sat};size();sat(satOn());return G0}
