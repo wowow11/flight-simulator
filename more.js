@@ -5,7 +5,7 @@
 #mr button,#mr a{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:0;border-radius:6px;background:none;color:inherit;font:700 16px/1.35 Barlow,"Noto Sans TC",sans-serif;text-align:start;text-decoration:none;cursor:pointer}#mr button:hover,#mr a:hover{background:#e9f1f2}#mr small{display:block;font-weight:400;font-size:13px;color:#50666e}#mr span{flex:1}#mr em{font-style:normal;font-size:13px;padding:2px 8px;border-radius:10px;background:#dde6e8;color:#33484f}#mr [aria-checked=true] em{background:#c2185b;color:#fff}
 #dg{border:0;border-radius:12px;padding:18px 20px;width:min(440px,calc(100vw - 24px));max-height:86vh;overflow:auto;color:#10272f;background:#fff;color-scheme:light;font:16px/1.5 Barlow,"Noto Sans TC",sans-serif}#dg::backdrop{background:#000a}#dg h2{margin:0 0 8px;font-size:20px}#dg table{width:100%;border-collapse:collapse}#dg th,#dg td{text-align:start;padding:6px 0;border-bottom:1px solid #dde6e8;vertical-align:top;font-weight:400}#dg td:last-child{font-weight:700;text-align:end}#dg .bad{color:#b3261e}#dg p{margin:10px 0;font-size:15px}#dg button{height:44px;padding:0 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:16px;margin-top:8px;cursor:pointer}
 .acp{display:flex;gap:12px;align-items:center;margin:8px 0;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif;color:#50666e}.acp img{display:block;width:120px;height:80px;object-fit:cover;border-radius:6px;background:#dde6e8}.acp a{color:#c2185b;font-weight:700}.acp a.j{display:inline-block;padding:4px 0}.acp:has(img)+svg{display:none!important}
-.atc{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif}.atc>div{flex:1;display:flex;flex-wrap:wrap;gap:0 12px}.atc>div{min-width:0}.atc button,#dg .atc button{flex:none;height:40px;padding:0 12px;margin:0;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:15px;cursor:pointer}#dg .lk{color:#c2185b;font-weight:700}.atc>nav{display:flex;flex-wrap:wrap;gap:6px}.atc .yb{background:#b00020}.atc .yv{flex-basis:100%;display:grid;gap:4px;font-size:13px}.atc .yv iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:6px;background:#000}.atc .yv a{color:inherit}
+.atc{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font:14px/1.5 Barlow,"Noto Sans TC",sans-serif}.atc>div{flex:1;display:flex;flex-wrap:wrap;gap:0 12px}.atc>div{min-width:0}.atc .ab{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 auto;min-width:0}.atc a.ab2,#dg .atc a.ab2{flex:none;height:40px;line-height:40px;padding:0 12px;border-radius:6px;background:#fff;color:#c2185b;border:1.5px solid #c2185b;font-weight:700;font-size:15px;text-decoration:none;box-sizing:border-box}.atc button,#dg .atc button{flex:none;height:40px;padding:0 12px;margin:0;border:0;border-radius:6px;background:#c2185b;color:#fff;font-weight:700;font-size:15px;cursor:pointer}#dg .lk{color:#c2185b;font-weight:700}
 #ts{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#10272f;color:#fff;padding:10px 16px;border-radius:8px;font:500 15px/1.4 Barlow,"Noto Sans TC",sans-serif;box-shadow:0 4px 16px #0008;max-width:calc(100vw - 32px);width:max-content}#ts[hidden]{display:none}#ts button{margin-inline-start:12px;border:0;border-radius:6px;background:#fff;color:#10272f;font-weight:700;min-height:36px;padding:0 12px;cursor:pointer}`;
   document.head.append(css);
   const el = (t, i) => { const e = document.createElement(t); e.id = i; e.hidden = t !== 'dialog'; document.body.append(e); return e; };
@@ -71,33 +71,24 @@
     const c = pics.get(reg); draw(c); if (c || !url) return;
     fetch(url + '?photo=' + encodeURIComponent(reg), { signal: AbortSignal.timeout(12000) }).then(r => r.json()).then(d => { if (d.busy || d.error || d.v) return; pics.set(reg, d); if (box.isConnected) draw(d); }).catch(() => {});
   };
-  // 塔台：LiveATC 只開啟機場頁（不嵌入、不轉播）；YouTube 用官方嵌入播放器
-  // 羽田：「Live 3D Airport ATC + WX」頻道的 24 小時直播（可嵌入，2026-12-23 確認）
-  const YT = { HND: ['qZSIqs5I1ic', 'UCHB8-XbfawI0QsLTryrRnUA'] };
-  const ytFind = ic => window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(ic + ' ATC live') + '&sp=EgJAAQ%253D%253D', '_blank', 'noopener');
-  const ytPlay = (box, y, b) => {
-    const o = box.querySelector('.yv'); if (o) { o.remove(); b.textContent = '▶ 直播'; return; }
-    const v = document.createElement('div'), f = document.createElement('iframe'), a = document.createElement('a'), n = document.createElement('span');
-    f.src = 'https://www.youtube-nocookie.com/embed/' + y[0] + '?autoplay=1&playsinline=1&rel=0'; f.title = 'YouTube 直播'; f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
-    a.href = 'https://www.youtube.com/channel/' + y[1] + '/streams'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '無法播放？到頻道看目前的直播 ↗';
-    n.textContent = '個人經營的 YouTube 直播，可能停播或混有其他聲音；畫面不屬於本網站。';
-    v.className = 'yv'; v.append(f, n, a); box.append(v); b.textContent = '■ 停止';
-  };
+  // 塔台：只開啟 LiveATC 的機場頁或 YouTube，不嵌入、不轉播音訊
+  // LiveATC 上有塔台頻道的機場（2026/12 查詢，頻道由志願者架設，會變動）
+  const LATC = new Set(['RJTT', 'RJAA', 'RJOO', 'RCSS']);
   const listen = ic => window.open('https://www.liveatc.net/search/?icao=' + ic, 'liveatc', 'width=520,height=760');
   const atc = (box, k) => {
-    const p = window.ATC && ATC[k]; if (!box || !p) return; const f = p[2], t = document.createElement('div'), b = document.createElement('button');
-    for (const [n, x] of [['塔台', f.t]]) if (x) { const s = document.createElement('span'), v = document.createElement('b'); v.textContent = x.join('／\u200b'); s.append(n + ' ', v); t.append(s); }
-    if (!t.firstChild) t.textContent = '沒有塔台頻率資料';
-    b.textContent = 'LiveATC ↗'; b.title = '在小視窗開啟 LiveATC.net 的 ' + p[0] + ' 頁面'; b.onclick = () => listen(p[0]);
-    const n = document.createElement('nav'), s = document.createElement('button'), y = YT[k];
-    s.textContent = 'YouTube ↗'; s.className = 'yb'; s.title = '在 YouTube 搜尋 ' + p[0] + ' 正在直播的塔台頻道'; s.onclick = () => ytFind(p[0]);
-    if (y) { const w = document.createElement('button'); w.textContent = '▶ 直播'; w.className = 'yb'; w.title = '在這裡播放 YouTube 上的塔台直播'; w.onclick = () => ytPlay(box, y, w); n.append(w); } else n.append(s);
-    n.append(b); box.className = 'atc'; box.replaceChildren(t, n);
+    const p = window.ATC && ATC[k]; if (!box || !p) return; const f = p[2], t = document.createElement('div'), w = document.createElement('div');
+    if (f.t) { const s = document.createElement('span'), v = document.createElement('b'); v.textContent = f.t.join('／\u200b'); s.append('塔台 ', v); t.append(s); }
+    else t.textContent = '沒有塔台頻率資料';
+    const L = (x, h, tt) => { const a = document.createElement('a'); a.className = 'ab2'; a.textContent = x; a.href = h; a.target = '_blank'; a.rel = 'noopener'; a.title = tt; w.append(a); };
+    if (LATC.has(p[0])) { const b = document.createElement('button'); b.textContent = 'LiveATC 塔台 ↗'; b.title = '在小視窗開啟 LiveATC.net 的 ' + p[0] + ' 頁面'; b.onclick = () => listen(p[0]); w.append(b); }
+    L('YouTube 找塔台直播 ↗', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(p[0] + ' tower live') + '&sp=EgJAAQ%253D%253D', '在新分頁搜尋 YouTube 上 ' + p[0] + ' 塔台的直播');
+    if (/^RC/.test(p[0])) L('空中電波 ↗', 'https://www.youtube.com/@TWSkyWave/streams', '在新分頁開啟 YouTube 頻道 TWSkyWave 空中電波的直播列表');
+    w.className = 'ab'; box.className = 'atc'; box.replaceChildren(t, w);
   };
   const airport = k => {
     const p = window.ATC && ATC[k]; if (!p) return; dlg ??= el('dialog', 'dg'); const mk = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
     const a = document.createElement('div'), c = mk('button', '關閉'), g = mk('a', '看這個機場的時刻表 →'); g.href = 'globe.html#p=' + k; g.className = 'lk'; c.onclick = () => dlg.close(); atc(a, k);
-    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', (YT[k] ? '按「▶ 直播」會在這裡播放 YouTube 上的羽田航空無線電直播。' : '按「YouTube」會搜尋正在直播的塔台頻道，不一定找得到。') + '按「LiveATC」會開啟 LiveATC.net 的機場頁，選名稱有 Tower 或 TWR 的頻道播放。這些來源多半由志願者經營，不是每個機場都有。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
+    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', 'LiveATC.net 的接收站多半由志願者架設，只有部分機場有塔台頻道。YouTube 直播是別人上傳的，常被下架，不一定找得到。本網站不嵌入、不轉播通話。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
   };
   window.MORE = { photo, atc, airport, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
 })();
