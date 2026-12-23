@@ -105,7 +105,7 @@ html,body{height:100%;overflow:hidden}
 #lvf{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:14px}#lvf[hidden]{display:none}#lvf input{flex:1 1 260px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}#lvf button{height:44px;padding:0 16px;border:0;border-radius:6px;background:var(--mag);color:light-dark(#fff,#23000f);font-weight:700}#lvf p{flex-basis:100%;font-size:14px;color:var(--dim)}#ctl :disabled,#t:disabled{opacity:.45;cursor:not-allowed}
 #warn{padding-bottom:12px;color:var(--mag);font-weight:500}
 </style>
-<div class="in"><div id="ctl"><select id="mode" aria-label="資料來源"><option value="0">依班表</option><option value="1">歷史航跡（ADS-B）</option></select><button id="play">播放</button><a id="gb" href="globe.html" hidden>地球儀</a><button id="mo" data-more aria-haspopup="menu" hidden>更多</button><button id="bz" aria-pressed="true" hidden><i class="lp" style="background:#fff"></i>公務機／私人</button><button id="ml" aria-pressed="true" hidden><i class="lp" style="background:#111"></i>軍機</button><button id="dt" aria-pressed="false" hidden><i class="lp" style="background:#51e07a"></i>台灣國內線</button><button id="dj" aria-pressed="false" hidden><i class="lp" style="background:#4dc3ff"></i>日本國內線</button><button id="xi" aria-pressed="false" hidden><i class="lp" style="background:#ffd43b"></i>其他國際線</button><select id="spd" aria-label="模擬速度"><option value="1">1 倍（實時）</option><option value="10">10 倍</option><option value="60">60 倍</option><option value="180">180 倍</option><option value="600">600 倍</option><option value="1800">1800 倍</option></select><input id="date" type="date" min="2026-12-20" max="2027-06-25" aria-label="日期"><button id="now">目前時間</button><select id="go" aria-label="拉近到機場"><option value="">拉近機場…</option></select></div><p id="warn" hidden></p><form id="lvf" hidden><label for="lvu">即時資料轉接站網址</label><input id="lvu" type="url" placeholder="https://….workers.dev" autocomplete="off"><button>連線</button><p>設定方法在資料夾的 README.md「即時位置」。網址只存在這個瀏覽器。</p></form></div>
+<div class="in"><div id="ctl"><select id="mode" aria-label="資料來源"><option value="0">依班表</option><option value="1">歷史航跡（ADS-B）</option></select><button id="play">播放</button><a id="gb" href="globe.html" hidden>地球儀</a><button id="mo" data-more aria-haspopup="menu" hidden>更多</button><button id="bz" aria-pressed="true" hidden><i class="lp" style="background:#fff"></i>公務機／私人</button><button id="ml" aria-pressed="true" hidden><i class="lp" style="background:#111"></i>軍機</button><button id="dt" aria-pressed="false" hidden><i class="lp" style="background:#51e07a"></i>台灣國內線</button><button id="dj" aria-pressed="false" hidden><i class="lp" style="background:#4dc3ff"></i>日本國內線</button><button id="xi" aria-pressed="false" hidden><i class="lp" style="background:#ffd43b"></i>其他國際線</button><select id="spd" aria-label="模擬速度"><option value="1">1 倍（實時）</option><option value="10">10 倍</option><option value="60">60 倍</option><option value="180">180 倍</option><option value="600">600 倍</option><option value="1800">1800 倍</option></select><input id="date" type="date" min="2026-12-20" max="2027-06-25" aria-label="日期"><button id="now">目前時間</button><select id="go" aria-label="拉近到機場"><option value="">拉近機場…</option></select><label id="pszl" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">飛機大小<input id="psz" type="range" min="0.5" max="3" step="0.1" style="width:110px"><output id="pszo">1.6×</output></label></div><p id="warn" hidden></p><form id="lvf" hidden><label for="lvu">即時資料轉接站網址</label><input id="lvu" type="url" placeholder="https://….workers.dev" autocomplete="off"><button>連線</button><p>設定方法在資料夾的 README.md「即時位置」。網址只存在這個瀏覽器。</p></form></div>
 
 <style>
 #types{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:12px}
@@ -214,7 +214,7 @@ const clampD=d=>d<MIN?MIN:d>MAX?MAX:d;
 const S={d:clampD(twNow()[0]),t:595,play:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:1,live:true,v3:true,rot:false,rt:'core',bz:true,ml:true,dt:false,dj:false,xi:false,fr:'',to:'',cock:false,sat:false,real:false,lv:false,fol:false,sel:'',ha:[],ht:[]};
 let F=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const PIN=new Set(LS.get('pins',[]));
+const PIN=new Set(LS.get('pins',[]));let PS=Math.min(3,Math.max(.5,+LS.get('psz',1.6)||1.6));
 
 // ---- 航班計算 ----
 const R=Math.PI/180;
@@ -266,8 +266,8 @@ async function cloudTrail(b,h){const c=TC[b];if(!c||Date.now()-c.t>6e4)TC[b]={t:
 async function backfill(L){if(!L.h||L.bf)return;if(L.bt>2&&L.bt%8){L.bt++;return}L.bf=1;const g=async(b,k)=>{const r=await fetch(`${b.replace(/\/+$/,'')}?trace=${L.h}&k=${k}`,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error(r.status);return r.json()},cloud=window.LIVE_URL||'',q=cloud&&cloud!==LV.url?[cloudTrail(cloud,L.h)]:[],own=isCore({a:FI.get(L.no)[1],b:L.b})||L.no===S.sel||PIN.has(L.no);
  const res=await Promise.allSettled(/live\.json$/.test(LV.url)?own?[g(LV.url,'full'),g(LV.url,'recent'),...q]:q:[cloudTrail(LV.url,L.h)]),pt=[];for(const x of res){if(x.status!=='fulfilled'||!Array.isArray(x.value.trace))continue;let cs='';for(const p of x.value.trace){const c=p[8]?.flight;if(c)cs=c.trim();pt.push([(x.value.timestamp+p[0])/60,p[2],p[1],p[3]==='ground'?0:p[3],(p[4]||0)*1.852,p[3]==='ground'?1:0,cs])}}
  if(!pt.length){L.bf=0;L.bt=(L.bt||0)+1;return}
- pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=0;
- for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null)p[3]=alt;alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}
+ pt.sort((a,b)=>a[0]-b[0]);const me=c=>{const k=/^([A-Z]{3})0*(\d+)$/.exec(c);return k&&PRE[k[1]]+k[2]===L.no},m=abs();let o=[],alt=null;
+ for(const p of pt){if(p[0]<m-420||!me(p[6]))continue;if(p[3]==null){if(alt==null)continue;p[3]=alt}alt=p[3]=Math.max(0,p[3]);const z=o[o.length-1];if(z&&(p[0]-z[0]<.02||(p[0]-z[0]<.4&&p[3]>10000)))continue;if(z&&p[0]-z[0]>180)o=[];o.push(p.slice(0,6))}
  // 只留這一趟：從出發機場最後一次離地前開始
  const A=AP[FI.get(L.no)[1]];let k=-1;o.forEach((p,i)=>{if(i&&!p[5]&&o[i-1][5]&&dkm(p[1],p[2],A[0],A[1])<15)k=i});if(k>0){L.to=o[k][0];o=o.filter((p,i)=>i>=k-60)}else if(o.length&&o[0][3]<5000&&dkm(o[0][1],o[0][2],A[0],A[1])<40)L.to=o[0][0];
  const last=o.length?o[o.length-1][0]:0;L.p=o.concat(L.p.filter(p=>p[0]>last+.02));L.v=(L.v||0)+1;if(S.lv){F=liveAll();FM=new Map(F.map(f=>[f.no,f]));drawCard();board()}}
@@ -310,13 +310,15 @@ const EMN={general:'一般緊急（7700）',lifeguard:'醫療緊急',minfuel:'�
 const lampC=f=>f.lv&&f.lv.em?'#ff3b30':f.ml?'#111111':f.ot?{xi:'#ffd43b',dt:'#51e07a',dj:'#4dc3ff'}[f.ot]:f.biz?'#ffffff':'#b9a5ff';
 function lamp(f,x,y){const c=lampC(f);g.beginPath();g.arc(x,y,5.5,0,7);g.fillStyle=c;g.fill();g.lineWidth=1.6;g.strokeStyle='#fff';g.stroke();if(c==='#ffffff'||c==='#ffd43b'){g.beginPath();g.arc(x,y,7,0,7);g.lineWidth=1;g.strokeStyle='#07323fb0';g.stroke()}if(f.lv&&f.lv.em){g.beginPath();g.arc(x,y,9.5+Math.sin(performance.now()/180)*1.5,0,7);g.lineWidth=2;g.strokeStyle='#ff3b30';g.stroke()}}
 function estPath(L){if(L.biz)return[];const c=FI.get(L.no),A=AP[c[1]],q=L.p[0];if(!q||q[5]||dkm(q[1],q[2],A[0],A[1])<25)return[];const P=pa(c[1],c[2]),n=24,D=AP[c[2]],tot=dkm(A[0],A[1],D[0],D[1]),u=1-Math.min(1,dkm(q[1],q[2],D[0],D[1])/tot),e=P.at(u),o=[];for(let i=0;i<=n;i++){const k=i/n,x=P.at(u*k);o.push([x[0]+(q[1]-e[0])*k,x[1]+(q[2]-e[1])*k,q[3]*Math.min(1,k*u*tot/250)])}return o}
+// 航跡高度過濾：前後都在 2000 ft 以上，中間單點掉到不到三成（或誤報在地面），改用前後平均；只影響畫出來的線
+function altF(P){return P.map((q,i)=>{const a=P[i-1],b=P[i+1];if(a&&b){const lo=Math.min(a[3],b[3]);if(lo>2000&&q[3]<lo*.3)return[q[1],q[2],(a[3]+b[3])/2]}return[q[1],q[2],q[3]]})}
 function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FI.get(L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
  return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):tyOf(sch[2]),reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,hab:c[5]===2,east:AP[c[1]][0]<AP[c[2]][0],t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
   p:{at:()=>lpos(L,abs())},hd:()=>{const q=L.p[L.p.length-1];if(abs()-q[0]<1)return L.trk*R;const[o,a]=lpos(L,abs()),D=AP[L.b];return Math.atan2(D[0]-o,my(D[1])-my(a))},
   st:()=>{const q=L.p[L.p.length-1],age=abs()-q[0],D=AP[c[1]];if(q[5])return{s:dkm(q[1],q[2],D[0],D[1])<15?'out':'in',f:.5,alt:0};return{s:L.vr>400?'up':L.vr<-400?'down':'cr',f:.5,alt:q[3],gs:q[4],gap:age>1.5}},
-  pts:()=>{const x=lpos(L,abs()),z=L.p[L.p.length-1];return L.p.map(q=>[q[1],q[2],q[3]]).concat([[x[0],x[1],z[3]]])}}}).sort((x,y)=>x.t0-y.t0)}
+  pts:()=>{const x=lpos(L,abs()),z=L.p[L.p.length-1];return altF(L.p).concat([[x[0],x[1],z[3]]])}}}).sort((x,y)=>x.t0-y.t0)}
 function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*(\d+)\s*$/.exec(x.f||''),no=k&&PRE[k[1]]+k[2],c=FI.get(no);if(!c||!isFinite(x.lat)||!isFinite(x.lon))continue;
-  const t=m-(x.age||0)/60,g=x.alt==='ground',q=[t,x.lon,x.lat,g?0:Math.max(0,+x.alt||0),(+x.gs||0)*1.852,g?1:0];let L=LV.fl[no];
+  const t=m-(x.age||0)/60,g=x.alt==='ground',q=[t,x.lon,x.lat,g?0:Math.max(0,+x.alt||0),(+x.gs||0)*1.852,g?1:0];let L=LV.fl[no];if(!g&&!(+x.alt>0)){const z0=L&&L.p[L.p.length-1];if(z0)q[3]=z0[3];else if(x.alt==null)continue}
   // 同一航班但換了飛機，或隔了很久，視為新的一班
   if(!L||L.r!==(x.r||'')||t-L.p[L.p.length-1][0]>180)L=LV.fl[no]={no,h:x.h||'',r:x.r||'',t:x.t||'',b:c[2],p:[],trk:0,vr:0,eo:0,ea:0,ft:m};
   const old=L.p.length?lpos(L,m):null,z=L.p[L.p.length-1];if(isFinite(x.trk))L.trk=+x.trk;L.vr=+x.vr||0;if(!z||t-z[0]>.04)L.p.push(q);if(L.p.length>700)L.p.splice(1,1);
@@ -380,7 +382,7 @@ function nightImg(lonAt,myAt){const [y,m,d]=S.d.split('-').map(Number),n=(Date.U
    im.data[q]=4;im.data[q+1]=22;im.data[q+2]=46;im.data[q+3]=175*Math.min(1,Math.max(0,(4-al)/16))}}
  ng.putImageData(im,0,0)}
 function night(){nightImg(u=>view.x+(u*W-W/2)/base,v=>view.y-(v*H-H/2+OY)/base);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(ni,0,0,W,H)}
-let apR=null;function label(s,x,y,a='left',c='#fff'){if(apR){const w=g.measureText(s).width;apR.push([a==='right'?x-w-2:a==='center'?x-w/2-2:x-2,y-9,w+4,18])}g.textAlign=a;g.lineWidth=4;g.strokeStyle='#07323fcc';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
+let apR=null,PL=[];function label(s,x,y,a='left',c='#fff'){if(apR){const w=g.measureText(s).width;apR.push([a==='right'?x-w-2:a==='center'?x-w/2-2:x-2,y-9,w+4,18])}g.textAlign=a;g.lineWidth=4;g.strokeStyle='#07323fcc';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
 // ---- 自訂 logo 與照片：只存在這個瀏覽器 ----
 let PIC={};try{PIC=JSON.parse(localStorage.getItem('flightPics')||'{}')}catch{}
 const PI={};for(const k in PIC)loadPic(k);
@@ -403,7 +405,7 @@ function tag(f,x,y,w,me){const keep=me||PIN.has(f.no);if(f.ot&&!keep){if((tg.ot|
  const full=!dense||keep,type=W>560,F0='"Noto Sans TC",Barlow,sans-serif',LG=PI['L-'+f.al],n=AL[f.al][0],t1=f.biz&&!f.ml&&!f.ot?TY[f.ty].n:f.no,t2=type&&(!f.biz||f.ml||f.ot)?TY[f.ty].n:'',t3=type&&f.reg&&f.reg!==f.no?f.reg:'',fn=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';
  let bw,bh;if(full){g.font='700 13px '+F0;const bd=LG?Math.min(20/LG.height,64/LG.width)*LG.width+8:g.measureText(n).width+12;g.font=fn;bw=14+Math.max(bd,...[t1,t2,t3].filter(Boolean).map(s=>g.measureText(s).width+6));bh=20+16*(1+!!t2+!!t3)}else{g.font='700 13px Barlow,sans-serif';bw=24+g.measureText(f.no).width;bh=20}
  // 先放在飛機旁邊；和其他標籤重疊時，往外一圈一圈找空位，找到就畫一條線指回飛機
- const hit=(X,Y)=>X<2||Y<2||X+bw>W-2||Y+bh>H-2||tg.some(q=>X<q[0]+q[2]+3&&X+bw+3>q[0]&&Y<q[1]+q[3]+2&&Y+bh+2>q[1]);
+ const hit=(X,Y)=>X<2||Y<2||X+bw>W-2||Y+bh>H-2||tg.some(q=>X<q[0]+q[2]+3&&X+bw+3>q[0]&&Y<q[1]+q[3]+2&&Y+bh+2>q[1])||PL.some(q=>q[3]!==f.no&&X<q[0]+q[2]&&X+bw>q[0]-q[2]&&Y<q[1]+q[2]&&Y+bh>q[1]-q[2]);
  const px=w>0?x-14:x-bw+14,py=w>0?y-10:y-bh+10;let X=px,Y=py,moved=false;
  if(hit(X,Y)){find:for(const d of[1,2,3,4,5])for(let a=0;a<12;a++){const an=a*Math.PI/6+(w>0?Math.PI/4:-3*Math.PI/4),X1=px+Math.cos(an)*d*(bw*.45+12),Y1=py+Math.sin(an)*d*(bh*.55+10);if(!hit(X1,Y1)){X=X1;Y=Y1;moved=true;break find}}if(!moved&&!keep)return}
  tg.push([X,Y,bw,bh]);
@@ -429,18 +431,17 @@ function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,
  g.font='500 14px Barlow,"Noto Sans TC",sans-serif';g.textBaseline='middle';
  const aps=apOn(on);ahs=[];apR=[];for(const k of aps){const[o,a,n]=AP[k],x=X(o),y=Y(a);ahs.push([k,x,y]);if(base*.03>26){const z=1;for(const w of RW[k]){const q=[X(w[0]),Y(w[1]),X(w[2]),Y(w[3])],x1=x+(q[0]-x)*z,y1=y+(q[1]-y)*z,l=Math.hypot(q[2]-q[0],q[3]-q[1])*z;g.save();g.translate(x1,y1);g.rotate(Math.atan2(q[3]-q[1],q[2]-q[0]));const h=Math.max(5,l*w[4]/3000*2.4);g.fillStyle='#93a88aaa';g.fillRect(-h*1.3,-h*1.8,l+h*2.6,h*3.6);g.drawImage(w.tx||=rwTex(w),0,-h/2,l,h);g.restore()}}else{g.save();g.translate(x,y);glyph(g,k,aps.length>3?7.5:9.5,hotAp(k));g.restore()}
   if(aps.length>3)apq.push([k,x,y]);else if(k==='HND')W-x<170?label(apn(k),W-8,y+22,'right'):label(apn(k),x+12,y+14);else if(k==='TSA')label(apn(k),x+12,y+18);else if(aps.length>3)apq.push([k,x,y]);else label(apn(k),x-10,y-14,x<100?'left':'right')}
- hits=[];tg=apR||[];apR=null;const sc0=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800)),sc=view.k>6?Math.max(.4,sc0*Math.pow(6/view.k,.6)):sc0;
- dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
+ hits=[];tg=apR||[];apR=null;const sc0=.62*Math.pow(Math.min(14,view.k),.35)*Math.min(1,Math.max(.75,W/800)),sc=Math.min(sc0*Math.min(1,PS),view.k>6?Math.max(.4*PS,sc0*Math.pow(6/view.k,.6)*PS):sc0*PS);
+ dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;PL=[];const tq=[];on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
   const me=f.no===S.sel;hits.push([f.no,x,y]);
   g.save();g.translate(x+lift*.8,y+lift);g.rotate(an);g.scale(sc,sc);g.fillStyle='#03202b55';g.fill(P.body);g.fill(P.wing);g.restore();
   g.save();g.translate(x,y);if(me){g.strokeStyle='#ff5fa2';g.lineWidth=2;g.beginPath();g.arc(0,0,t.S*sc*.66+3,0,7);g.stroke()}
-  g.rotate(an);g.scale(sc,sc);g.lineJoin='round';g.strokeStyle='#0b2a35';g.lineWidth=1.1;
-  g.fillStyle='#8fa3a8';g.fill(P.eng);g.stroke(P.eng);g.fillStyle='#dfe7e8';g.stroke(P.wing);g.fill(P.wing);g.fillStyle='#fff';g.stroke(P.body);g.fill(P.body);
-  g.fillStyle=g.strokeStyle=AL[f.al][1];g.lineWidth=2.6;g.fill(P.fin);g.stroke(P.fin);g.restore();
+  g.rotate(an);g.scale(sc,sc);g.lineJoin='round';g.strokeStyle='#2b2100';g.lineWidth=Math.max(1.1,1.4/sc);
+  g.fillStyle='#e0ac00';g.fill(P.eng);g.stroke(P.eng);g.fillStyle='#ffc61a';g.stroke(P.wing);g.fill(P.wing);g.stroke(P.fin);g.fill(P.fin);g.fillStyle='#ffd43b';g.stroke(P.body);g.fill(P.body);g.restore();
   g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';const dx=t.S*sc*.6+6;
-  const w=f.east?1:-1;tag(f,x+w*dx*.8,y+w*dx*.62,w,me)}
- apDraw()}
+  PL.push([x,y,t.S*sc*.45+2,f.no]);const w=f.east?1:-1;tq.push([f,x+w*dx*.8,y+w*dx*.62,w,me])}
+ for(const a of tq)tag(...a);PL=[];apDraw()}
 
 // ---- 地形 ----
 // 由高程網格產生：G2 為 2.5 角分高度（公尺），MA/MM 為陸地遮罩（全部／台灣與日本），離岸與機場附近壓平
@@ -527,7 +528,7 @@ function make3(T){
   const sp=[0,1].map(h=>{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d');x.translate(48,48);glyph(x,k,38,h);const m=new T.Sprite(new T.SpriteMaterial({map:tx(c),transparent:true,depthTest:false,depthWrite:false,fog:false}));m.position.set(o,TOP+.02,a);m.renderOrder=2.5+h*.1;sc.add(m);return m});sc.add(g);return apm[k]={g,sp}}
  const rwP=new T.MeshBasicMaterial({color:'#93a88a',transparent:true,opacity:.88,depthTest:false,depthWrite:false,side:T.DoubleSide});
  // 飛機模型（公尺，機頭朝 -z）
- const white=new T.MeshPhongMaterial({color:'#ffffff',shininess:50}),grey=new T.MeshPhongMaterial({color:'#cdd8db',shininess:30,side:T.DoubleSide}),dark=new T.MeshPhongMaterial({color:'#26353b'}),eng=new T.MeshPhongMaterial({color:'#aebcc1',shininess:60});
+ const white=new T.MeshPhongMaterial({color:'#ffd43b',shininess:50}),grey=new T.MeshPhongMaterial({color:'#ffc61a',shininess:30,side:T.DoubleSide}),dark=new T.MeshPhongMaterial({color:'#26353b'}),eng=new T.MeshPhongMaterial({color:'#c99a00',shininess:60});
  const wc=document.createElement('canvas');wc.width=32;wc.height=32;const wg=wc.getContext('2d');wg.fillStyle='#22343c';wg.fillRect(9,4,14,24);const wt=new T.CanvasTexture(wc);wt.wrapS=T.RepeatWrapping;
  const red=new T.MeshBasicMaterial({color:'#ff3b30'}),grn=new T.MeshBasicMaterial({color:'#27d367'}),shM=new T.MeshBasicMaterial({color:'#04202b',transparent:true,opacity:.28,depthWrite:false,depthTest:false});
  const flat=(p,h)=>new T.ExtrudeGeometry(new T.Shape(p.map(a=>new T.Vector2(a[0],a[1]))),{depth:h,bevelEnabled:false});
@@ -547,7 +548,7 @@ function make3(T){
   const fh=sp2*.155,fin=flat([[L*.29,h*.6],[L*.43,h+fh],[L*.487,h+fh],[L*.472,h*.2]],.45).rotateY(-Math.PI/2).translate(.22,0,0);
   const sh=[flat(wing(1),.01),flat(wing(-1),.01),flat([[-h,-L*.42],[0,-L/2],[h,-L*.42],[h,L*.3],[0,L/2],[-h,L*.3]],.01)].map(q=>q.rotateX(Math.PI/2));
   return cache[k]={o,fin,sh}}
- const finM={};for(const k in AL)finM[k]=new T.MeshPhongMaterial({color:AL[k][1],shininess:40});
+ const finM={},finY=new T.MeshPhongMaterial({color:'#ffc61a',shininess:40});for(const k in AL)finM[k]=finY;
  const mdl={n:0};let rl=null,rk='',el=null,ek='';const eM=new T.MeshBasicMaterial({color:'#ffb0d0',transparent:true});function model(f){const lod=dense&&f.no!==S.sel?1:0;let m=mdl[f.no];if(m&&m.ty===f.ty&&m.lod===lod)return m;if(m)sc.remove(m.g,m.s,m.l);const p=parts(f.ty),gp=new T.Group(),sd=new T.Group();gp.rotation.order='YXZ';
   for(const[q,mt]of p.o)if(!lod||mt===white||mt===grey||mt===eng)gp.add(new T.Mesh(q,mt));gp.add(new T.Mesh(p.fin,finM[f.al]));for(const c of gp.children){c.renderOrder=c.material.map?6:5;c.material.transparent=true}for(const q of p.sh){const s=new T.Mesh(q,shM);s.renderOrder=3;sd.add(s)}
   const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45}));sc.add(gp,sd,l);return mdl[f.no]={g:gp,s:sd,l,ty:f.ty,lod}}
@@ -572,7 +573,7 @@ function make3(T){
   ease('d','gd',q);ease('el','gel',q);C.az+=Math.atan2(Math.sin(C.gaz-C.az),Math.cos(C.gaz-C.az))*q;
   const ch=Math.cos(C.el);cam.position.set(C.x+Math.sin(C.az)*ch*C.d,Math.max(TOP+Math.min(.15,C.d*.12),C.y+Math.sin(C.el)*C.d),C.z+Math.cos(C.az)*ch*C.d);const ck=S.cock&&fp&&fp.s.s!=='pre'&&fp.s.s!=='arr';if(ck!==cq){cq=ck;cam.fov=ck?64:36}if(ck){const t=TY[fp.f.ty],h=fp.h;C.hd=C.hd==null?h:C.hd+Math.atan2(Math.sin(h-C.hd),Math.cos(h-C.hd))*Math.min(1,dt*(S.spd>100?8:2.5));C.cy=C.cy==null||S.spd>20||Math.abs(fp.y-C.cy)>.2?fp.y:C.cy+(fp.y-C.cy)*Math.min(1,dt*1.5);const y=C.cy+.012,yw=C.hd+C.yaw,pt=C.pit+(fp.s.s==='up'?.05:fp.s.s==='down'?-.05-.42*Math.max(0,Math.min(1,(9000-fp.s.alt)/6000))*Math.min(1,fp.s.alt/500):0);cam.position.set(fp.x+Math.sin(C.hd)*.004,y,fp.z-Math.cos(C.hd)*.004);cam.near=Math.max(.002,Math.min(.03,(y-TOP-.012)*.15));cam.far=60;cam.updateProjectionMatrix();cam.lookAt(cam.position.x+Math.sin(yw)*Math.cos(pt),y+Math.sin(pt),cam.position.z-Math.cos(yw)*Math.cos(pt));cam.updateMatrixWorld()}else{C.hd=C.cy=null;cam.near=Math.max(.004,C.d*.02);cam.far=260;cam.updateProjectionMatrix();cam.lookAt(C.x,C.y,C.z);cam.updateMatrixWorld()}
   sea.material.depthWrite=!satOn();sea.position.y=ck?TOP-(satOn()?.008:.004):satOn()?-.06:0;nm.position.y=ck?Math.min(TOP+.015,cam.position.y-.004):TOP+.015;ssea.position.y=ck?TOP-.004:0;if(ck){const b=bg.clone().lerp(day,.25);sc.background=b;sc.fog.color.copy(b)}sc.fog.near=ck?3:Math.max(12,C.d*(mq.matches?1.2:1.05));sc.fog.far=ck?22:Math.max(34,C.d*2.1);
-  const u0=(ck?.05:1)*Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W))*Math.min(1,560/H)),ppu=H/(2*C.d*Math.tan(FOV/2)),u=ck?u0:Math.min(u0,Math.max(u0*Math.pow(Math.min(1,C.d/5),1.1),28/(60*ppu),1/101000));
+  const u0=(ck?.05:1)*Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W))*Math.min(1,560/H)),ppu=H/(2*C.d*Math.tan(FOV/2)),u=ck?u0:Math.min(u0*Math.min(1,PS),Math.max(u0*Math.pow(Math.min(1,C.d/5),1.1)*PS,28*PS/(60*ppu),1/101000));
   const aps=apOn(on),near=ck||C.d<Math.max(.8,H/640);for(const k of near&&!ck?JPA:aps)airport(k);for(const k in apm){const m=apm[k],v=near||aps.includes(k),z=1;m.g.visible=near&&v&&!(!ck&&satOn()&&pm.length&&['TSA','TPE','HND'].includes(k)&&C.d<.25);m.g.scale.set(z,1,z);const h=hotAp(k),px=(aps.length>3?19:23)*(h?1.15:1),dd=cam.position.distanceTo(m.sp[0].position)*2*Math.tan(FOV/2)/H*px;m.sp.forEach((q,i)=>{q.visible=!near&&aps.includes(k)&&i===+h;q.scale.set(dd,dd,1)})}
   for(const m of rwB)m.color.setScalar(.45+.55*lt);for(const m of rwL)m.opacity=Math.max(0,1-lt*1.6);rwP.color.set('#93a88a').multiplyScalar(.4+.6*lt);
   const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel&&!f.biz).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no:'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
@@ -591,8 +592,9 @@ function make3(T){
   // 標籤
   g.clearRect(0,0,W,H);g.textBaseline='middle';g.font='500 14px Barlow,"Noto Sans TC",sans-serif';
   apR=tg;ahs=[];for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;ahs.push([k,c[0],c[1]]);if(aps.length>3){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}apR=null;
-  const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
-   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}if(!S.cock)apDraw()}
+  const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));PL=[];if(!ck)for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(c)PL.push([c[0],c[1],Math.max(5,TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))*.45),n])}
+  for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
+   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}PL=[];if(!S.cock)apDraw()}
  const G0={size,draw,sat};size();sat(satOn());return G0}
 
 // ---- 介面 ----
@@ -688,6 +690,7 @@ $('date').onchange=e=>{setLive(false);setDay(e.target.value||S.d)};
 $('now').onclick=goNow;$('many').onchange=async e=>{const f=[...e.target.files];e.target.value='';$('bm').textContent='處理中…';await bulk(f)};$('mode').onchange=e=>{LS.set('mode',e.target.value);e.target.value==='2'?setLv():setReal(e.target.value==='1')};if(LV.on)$('mode').insertAdjacentHTML('afterbegin','<option value="2">即時位置（ADS-B）</option>');$('lvf').onsubmit=e=>{e.preventDefault();const u=$('lvu').value.trim();if(!/^https?:\/\//.test(u))return;LV.url=u;LV.err='';LV.ok=0;try{localStorage.setItem('liveUrl',u)}catch{}lvNote();poll()};$('lvu').value=LV.url;
 const goPort=k=>{if(S.fol)setFol(false);if(!S.sat&&['TSA','TPE','HND'].includes(k)){S.sat=true;applySat()}const[o,a]=AP[k],t=2*Math.tan(FOV/2),w=mq.matches?W:W-390;
  C.gd=.5*(mq.matches?H/450:1)*(['TSA','TPE','HND'].includes(k)?1:.7);C.gel=.95;C.gaz=-.1;C.gx=LX(o)+(W-w)/2*C.gd*t/H;C.gz=LZ(a);view.k=W/.42/fit;base=fit*view.k;view.x=o+(W-w)/2/base;view.y=my(a)};
+{const i=$('psz'),o=$('pszo');i.value=PS;o.textContent=PS.toFixed(1)+'×';i.oninput=()=>{PS=+i.value;o.textContent=PS.toFixed(1)+'×';LS.set('psz',PS)}}
 $('go').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='*'){if(S.fol)setFol(false);else home()}else if(v){goPort(v);window.MORE?.toast(AP[v][2]+' '+code(v),'塔台',()=>MORE.airport(v))}};
 $('tk').innerHTML=Array.from({length:9},(_,i)=>`<span style="left:${i*12.5}%">${pad(i*3)}:00</span>`).join('')+'<i id="nw" title="目前時間"></i>';
 if(window.SIM)$('gb').hidden=false;
