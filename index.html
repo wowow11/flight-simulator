@@ -326,11 +326,14 @@ function lamp(f,x,y){const c=lampC(f);g.beginPath();g.arc(x,y,5.5,0,7);g.fillSty
 function estPath(L){if(L.biz)return[];const c=FI.get(L.no),A=AP[c[1]],q=L.p[0];if(!q||q[5]||dkm(q[1],q[2],A[0],A[1])<25)return[];const P=pa(c[1],c[2]),n=24,D=AP[c[2]],tot=dkm(A[0],A[1],D[0],D[1]),u=1-Math.min(1,dkm(q[1],q[2],D[0],D[1])/tot),e=P.at(u),o=[];for(let i=0;i<=n;i++){const k=i/n,x=P.at(u*k);o.push([x[0]+(q[1]-e[0])*k,x[1]+(q[2]-e[1])*k,q[3]*Math.min(1,k*u*tot/250)])}return o}
 // 航跡高度過濾：前後都在 2000 ft 以上，中間單點掉到不到三成（或誤報在地面），改用前後平均；只影響畫出來的線
 function altF(P){return P.map((q,i)=>{const a=P[i-1],b=P[i+1];if(a&&b){const lo=Math.min(a[3],b[3]);if(lo>2000&&q[3]<lo*.3)return[q[1],q[2],(a[3]+b[3])/2]}return[q[1],q[2],q[3]]})}
-function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)).map(L=>{const c=FI.get(L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
+const lvArr=(L,m)=>{const q=L.p[L.p.length-1],dt=m-q[0];if(dt<1.5||q[5])return false;const D=AP[L.b];return q[4]*dt/60>=dkm(q[1],q[2],D[0],D[1])*.97};
+// 推算中的高度：不超過最後高度，也不超過依剩餘距離的 3 度下滑高度（每公里約 172 ft）
+const lvAlt=(L,m)=>{const q=L.p[L.p.length-1];if(m-q[0]<1.5||q[5])return q[3];const[o,a]=lpos(L,m),D=AP[L.b];return Math.round(Math.min(q[3],dkm(o,a,D[0],D[1])*172))};
+function liveF(){const m=abs(),now=twNow()[1];return Object.values(LV.fl).filter(L=>m-L.p[L.p.length-1][0]<(L.p[L.p.length-1][5]?10:110)&&!lvArr(L,m)).map(L=>{const c=FI.get(L.no),sch=S.d>=D0?c[4]:c[3],off=m-now,q=L.p[L.p.length-1],[o,a]=lpos(L,m),d=dkm(o,a,...AP[L.b]),t0=Math.min(L.p[0][0]-off,now-1);
  return{no:L.no,al:L.no.slice(0,2),a:c[1],b:c[2],dp:sch[0],ar:sch[1],ty:ICAO[L.t]?tyOf(ICAO[L.t]):tyOf(sch[2]),reg:L.r,day:'即時',sch:sch[0]+' → '+sch[1],est:false,hab:c[5]===2,east:AP[c[1]][0]<AP[c[2]][0],t0:Math.max(0,t0),t1:Math.min(1440,now+(q[5]?1:d/Math.max(300,q[4])*60+6)),up:0,dn:1440,lv:L,all:[],
   p:{at:()=>lpos(L,abs())},hd:()=>{const q=L.p[L.p.length-1];if(abs()-q[0]<1)return L.trk*R;const[o,a]=lpos(L,abs()),D=AP[L.b];return Math.atan2(D[0]-o,my(D[1])-my(a))},
-  st:()=>{const q=L.p[L.p.length-1],age=abs()-q[0],D=AP[c[1]];if(q[5])return{s:dkm(q[1],q[2],D[0],D[1])<15?'out':'in',f:.5,alt:0};return{s:L.vr>400?'up':L.vr<-400?'down':'cr',f:.5,alt:q[3],gs:q[4],gap:age>1.5}},
-  pts:()=>{const x=lpos(L,abs()),z=L.p[L.p.length-1];return altF(L.p).concat([[x[0],x[1],z[3]]])}}}).sort((x,y)=>x.t0-y.t0)}
+  st:()=>{const q=L.p[L.p.length-1],age=abs()-q[0],D=AP[c[1]];if(q[5])return{s:dkm(q[1],q[2],D[0],D[1])<15?'out':'in',f:.5,alt:0};const al=lvAlt(L,abs());return{s:al<q[3]-300?'down':L.vr>400?'up':L.vr<-400?'down':'cr',f:.5,alt:al,gs:q[4],gap:age>1.5}},
+  pts:()=>{const x=lpos(L,abs());return altF(L.p).concat([[x[0],x[1],lvAlt(L,abs())]])}}}).sort((x,y)=>x.t0-y.t0)}
 function ingest(j){const m=abs();for(const x of j.ac||[]){const k=/^([A-Z]{3})0*(\d+)\s*$/.exec(x.f||''),no=k&&PRE[k[1]]+k[2],c=FI.get(no);if(!c||!isFinite(x.lat)||!isFinite(x.lon))continue;
   const t=m-(x.age||0)/60,g=x.alt==='ground',q=[t,x.lon,x.lat,g?0:Math.max(0,+x.alt||0),(+x.gs||0)*1.852,g?1:0];let L=LV.fl[no];if(!g&&!(+x.alt>0)){const z0=L&&L.p[L.p.length-1];if(z0)q[3]=z0[3];else if(x.alt==null)continue}
   // 同一航班但換了飛機，或隔了很久，視為新的一班
@@ -449,10 +452,10 @@ function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,
  dense=on.filter(f=>f.t0<=S.t&&f.t1>S.t&&!f.off).length>14;PL=[];const tq=[];on.sort((a,b)=>(b.no===S.sel)-(a.no===S.sel));for(const f of on){const s=state(f,S.t);if(s.s==='pre'||s.s==='arr'||s.s==='none')continue;
   const[o,a]=f.p.at(s.f),x=X(o),y=Y(a),an=head(f,s),t=TY[f.ty],P=SH[f.ty].p,lift=(s.alt||0)/40000*9;
   const me=f.no===S.sel;hits.push([f.no,x,y]);
-  g.save();g.translate(x+lift*.8,y+lift);g.rotate(an);g.scale(sc,sc);g.fillStyle='#03202b55';g.fill(P.body);g.fill(P.wing);g.restore();
+  const ga=s.gap?.4:1;g.globalAlpha=ga;g.save();g.translate(x+lift*.8,y+lift);g.rotate(an);g.scale(sc,sc);g.fillStyle='#03202b55';g.fill(P.body);g.fill(P.wing);g.restore();
   g.save();g.translate(x,y);if(me){g.strokeStyle='#ff5fa2';g.lineWidth=2;g.beginPath();g.arc(0,0,t.S*sc*.66+3,0,7);g.stroke()}
   g.rotate(an);g.scale(sc,sc);g.lineJoin='round';g.strokeStyle='#2b2100';g.lineWidth=Math.max(1.1,1.4/sc);
-  g.fillStyle='#e0ac00';g.fill(P.eng);g.stroke(P.eng);g.fillStyle='#ffc61a';g.stroke(P.wing);g.fill(P.wing);g.stroke(P.fin);g.fill(P.fin);g.fillStyle='#ffd43b';g.stroke(P.body);g.fill(P.body);g.restore();
+  g.fillStyle='#e0ac00';g.fill(P.eng);g.stroke(P.eng);g.fillStyle='#ffc61a';g.stroke(P.wing);g.fill(P.wing);g.stroke(P.fin);g.fill(P.fin);g.fillStyle='#ffd43b';g.stroke(P.body);g.fill(P.body);g.restore();g.globalAlpha=1;
   g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';const dx=t.S*sc*.6+6;
   PL.push([x,y,t.S*sc*.45+2,f.no]);const w=f.east?1:-1;tq.push([f,x+w*dx*.8,y+w*dx*.62,w,me,x,y,t.S*sc*.35])}
  for(const a of tq)tag(...a);PL=[];apDraw()}
@@ -592,7 +595,7 @@ function make3(T){
   const aps=apOn(on),near=ck||C.d<Math.max(.8,H/640);for(const k of near&&!ck?JPA:aps)airport(k);for(const k in apm){const m=apm[k],v=near||aps.includes(k),z=1;m.g.visible=near&&v&&!(!ck&&satOn()&&pm.length&&['TSA','TPE','HND'].includes(k)&&C.d<.25);m.g.scale.set(z,1,z);const h=hotAp(k),px=(aps.length>3?19:23)*(h?1.15:1),dd=cam.position.distanceTo(m.sp[0].position)*2*Math.tan(FOV/2)/H*px;m.sp.forEach((q,i)=>{q.visible=!near&&aps.includes(k)&&i===+h;q.scale.set(dd,dd,1)})}
   for(const m of rwB)m.color.setScalar(.45+.55*lt);for(const m of rwL)m.opacity=Math.max(0,1-lt*1.6);rwP.color.set('#93a88a').multiplyScalar(.4+.6*lt);
   const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel&&!f.biz).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no+'|'+Math.round(EXG*30):'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
-  for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=!(ck&&n===S.sel);m.s.visible=m.g.visible&&(!p.f.ot||n===S.sel);m.l.visible=p.s.gs!=null&&!ck;p.y+=gr*u;
+  for(const n in pos){const p=pos[n],m=model(p.f),gp=!!p.s.gap;if(m.gp!==gp){m.gp=gp;m.g.traverse(c=>{if(!c.material)return;const m0=c.userData.m0||(c.userData.m0=c.material);c.material=gp?(m0.userData.tr||(m0.userData.tr=Object.assign(m0.clone(),{transparent:true,opacity:.4,depthWrite:false}))):m0})}const t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=!(ck&&n===S.sel);m.s.visible=m.g.visible&&(!p.f.ot||n===S.sel);m.l.visible=p.s.gs!=null&&!ck;p.y+=gr*u;
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
    m.s.position.set(p.x,TOP+.009,p.z);m.s.scale.setScalar(u);m.s.rotation.y=-p.h;m.l.position.set(p.x,TOP+.008,p.z);m.l.scale.y=Math.max(.001,p.y-TOP-.008)}
   // 紀錄開始前的推算路段
