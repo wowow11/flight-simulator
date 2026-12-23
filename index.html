@@ -415,7 +415,7 @@ async function bulk(files){const ok=[],no=[];let ns=false;for(const f of files){
 function delPic(k){delete PIC[k];delete PI[k];try{localStorage.setItem('flightPics',JSON.stringify(PIC))}catch{}drawCard()}
 // 地圖標籤：公司標誌在最上面，接著航班號、機型；往東放右下、往西放左上
 let JPA=[],dense=false,apq=[];const apDraw=()=>{for(const[k,x,y]of apq.sort((a,b)=>('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(a[0])+99)%99-('TPEHNDKIXFUKOKACTSKHHNRT'.indexOf(b[0])+99)%99)){g.font='500 13px Barlow,sans-serif';const w=70,o=[[8,9,0],[8,-9,0],[-78,0,0],[-78,12,0],[8,24,0],[8,-24,0],[8,40,0]].find(([a,b])=>x+a>2&&x+a+w<W-2&&!tg.some(q=>q[0]<x+a+w&&q[0]+q[2]>x+a&&q[1]<y+b+8&&q[1]+q[3]>y+b-9));if(o){label(code(k),x+o[0],y+o[1]);tg.push([x+o[0],y+o[1]-9,w,17])}}apq=[]};
-function tag(f,x,y,w,me){const keep=me||PIN.has(f.no);if(f.ot&&!keep){if((tg.ot||0)>=24)return;tg.ot=(tg.ot||0)+1}
+function tag(f,x,y,w,me,ax=x,ay=y,ar=0){const keep=me||PIN.has(f.no);if(f.ot&&!keep){if((tg.ot||0)>=24)return;tg.ot=(tg.ot||0)+1}
  const full=!dense||keep,type=W>560,F0='"Noto Sans TC",Barlow,sans-serif',LG=PI['L-'+f.al],n=AL[f.al][0],t1=f.biz&&!f.ml&&!f.ot?TY[f.ty].n:f.no,t2=type&&(!f.biz||f.ml||f.ot)?TY[f.ty].n:'',t3=type&&f.reg&&f.reg!==f.no?f.reg:'',fn=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';
  let bw,bh;if(full){g.font='700 13px '+F0;const bd=LG?Math.min(20/LG.height,64/LG.width)*LG.width+8:g.measureText(n).width+12;g.font=fn;bw=14+Math.max(bd,...[t1,t2,t3].filter(Boolean).map(s=>g.measureText(s).width+6));bh=20+16*(1+!!t2+!!t3)}else{g.font='700 13px Barlow,sans-serif';bw=24+g.measureText(f.no).width;bh=20}
  // 先放在飛機旁邊；和其他標籤重疊時，往外一圈一圈找空位，找到就畫一條線指回飛機
@@ -423,7 +423,7 @@ function tag(f,x,y,w,me){const keep=me||PIN.has(f.no);if(f.ot&&!keep){if((tg.ot|
  const px=w>0?x-14:x-bw+14,py=w>0?y-10:y-bh+10;let X=px,Y=py,moved=false;
  if(hit(X,Y)){find:for(const d of[1,2,3,4,5])for(let a=0;a<12;a++){const an=a*Math.PI/6+(w>0?Math.PI/4:-3*Math.PI/4),X1=px+Math.cos(an)*d*(bw*.45+12),Y1=py+Math.sin(an)*d*(bh*.55+10);if(!hit(X1,Y1)){X=X1;Y=Y1;moved=true;break find}}if(!moved&&!keep)return}
  tg.push([X,Y,bw,bh]);
- if(moved){const cx=Math.max(X,Math.min(X+bw,x)),cy=Math.max(Y,Math.min(Y+bh,y));g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.lineWidth=3;g.strokeStyle='#07323f99';g.stroke();g.lineWidth=1.3;g.strokeStyle='#ffffffd0';g.stroke();g.beginPath();g.arc(x,y,2.2,0,7);g.fillStyle='#fff';g.fill()}
+ if(moved){const cx=Math.max(X,Math.min(X+bw,ax)),cy=Math.max(Y,Math.min(Y+bh,ay)),dl=Math.hypot(cx-ax,cy-ay);if(dl>ar+4){const sx=ax+(cx-ax)/dl*ar,sy=ay+(cy-ay)/dl*ar;g.beginPath();g.moveTo(sx,sy);g.lineTo(cx,cy);g.lineWidth=3;g.strokeStyle='#07323f99';g.stroke();g.lineWidth=1.3;g.strokeStyle='#ffffffd0';g.stroke();g.beginPath();g.arc(sx,sy,2.2,0,7);g.fillStyle='#fff';g.fill()}}
  if(!full){lamp(f,X+6,Y+10);g.font='700 13px Barlow,sans-serif';g.fillStyle=AL[f.al][1];g.fillRect(X+14,Y+1,bw-14,18);g.fillStyle='#fff';g.textAlign='left';g.fillText(f.no,X+19,Y+10.5);return}
  const lx=X+14,cy=Y+10;
  if(LG){const q=Math.min(20/LG.height,64/LG.width),a=LG.width*q,b=LG.height*q;g.fillStyle='#fff';g.fillRect(lx,cy-12,a+8,b+4);g.drawImage(LG,lx+4,cy-10,a,b)}
@@ -454,7 +454,7 @@ function draw(){if(S.fol){const f=FM.get(S.sel);if(f){const[o,a]=f.p.at(state(f,
   g.rotate(an);g.scale(sc,sc);g.lineJoin='round';g.strokeStyle='#2b2100';g.lineWidth=Math.max(1.1,1.4/sc);
   g.fillStyle='#e0ac00';g.fill(P.eng);g.stroke(P.eng);g.fillStyle='#ffc61a';g.stroke(P.wing);g.fill(P.wing);g.stroke(P.fin);g.fill(P.fin);g.fillStyle='#ffd43b';g.stroke(P.body);g.fill(P.body);g.restore();
   g.font=(me?'700':'500')+' 14px Barlow,"Noto Sans TC",sans-serif';const dx=t.S*sc*.6+6;
-  PL.push([x,y,t.S*sc*.45+2,f.no]);const w=f.east?1:-1;tq.push([f,x+w*dx*.8,y+w*dx*.62,w,me])}
+  PL.push([x,y,t.S*sc*.45+2,f.no]);const w=f.east?1:-1;tq.push([f,x+w*dx*.8,y+w*dx*.62,w,me,x,y,t.S*sc*.35])}
  for(const a of tq)tag(...a);PL=[];apDraw()}
 
 // ---- 地形 ----
@@ -508,13 +508,13 @@ function make3(T){
  sc.fog=new T.Fog(0,30,70);const hemi=new T.HemisphereLight('#ffffff','#7f9aa0',.6),sun=new T.DirectionalLight('#fff6e0',.7);sc.add(hemi,sun);
  const sea=new T.Mesh(new T.PlaneGeometry(400,400,40,40).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:'#1a7f9b'}));sea.renderOrder=-2;sc.add(sea);
  // 衛星貼圖座標：貼圖已是麥卡托投影，可直接由世界座標換算
- const tops=[],SB=[94,170,4,58],uv=q=>{const p=q.attributes.position,a=new Float32Array(p.count*2),v0=my(SB[2]),v1=my(SB[3]);for(let i=0;i<p.count;i++){a[i*2]=(p.getX(i)+130.6-SB[0])/(SB[1]-SB[0]);a[i*2+1]=(my(30.6)-p.getZ(i)-v0)/(v1-v0)}q.setAttribute('uv',new T.BufferAttribute(a,2));return q};
+ const tops=[],hm=[],SB=[94,170,4,58],uv=q=>{const p=q.attributes.position,a=new Float32Array(p.count*2),v0=my(SB[2]),v1=my(SB[3]);for(let i=0;i<p.count;i++){a[i*2]=(p.getX(i)+130.6-SB[0])/(SB[1]-SB[0]);a[i*2+1]=(my(30.6)-p.getZ(i)-v0)/(v1-v0)}q.setAttribute('uv',new T.BufferAttribute(a,2));return q};
  const sw=SB[1]-SB[0],shh=my(SB[3])-my(SB[2]),ssea=new T.Mesh(uv(new T.PlaneGeometry(sw,shh,40,40).rotateX(-Math.PI/2).translate(LX(SB[0])+sw/2,0,LZ(SB[3])+shh/2)),new T.MeshLambertMaterial());ssea.visible=false;sc.add(ssea);let stx=null;
  const pm=[],drape=p=>{const t=new T.Texture(p.img);t.anisotropy=Math.min(8,rd.capabilities.getMaxAnisotropy());t.needsUpdate=true;const s=REL?REL.st:1/24,X0=REL?DEM.x0:108,Y1=REL?DEM.y1:50,i0=Math.floor((p.x0-X0)/s),i1=Math.ceil((p.x1-X0)/s),j0=Math.floor((Y1-p.y1)/s),j1=Math.ceil((Y1-p.y0)/s),n=i1-i0+1,P=[],U=[],I=[],a=my(p.y0),b=my(p.y1);
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const o=X0+i*s,l=Y1-j*s;P.push(LX(o),TOP+.004+(REL?REL.G2[j*REL.NX+i]/12192*1.5:0),LZ(l));U.push((o-p.x0)/(p.x1-p.x0),(my(l)-a)/(b-a))}
   for(let j=0;j<j1-j0;j++)for(let i=0;i<n-1;i++){const A=j*n+i;I.push(A,A+n,A+1,A+1,A+n,A+n+1)}
   const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(P,3));q.setAttribute('uv',new T.Float32BufferAttribute(U,2));q.setIndex(I);q.computeVertexNormals();
-  const m=new T.Mesh(q,new T.MeshLambertMaterial({map:t,transparent:true,depthWrite:false}));m.renderOrder=.5;sc.add(m);pm.push(m)};
+  const m=new T.Mesh(q,new T.MeshLambertMaterial({map:t,transparent:true,depthWrite:false}));m.renderOrder=.5;sc.add(m);pm.push(m);hm.push(m)};
  const sat=on=>{if(on&&!pm.length)ports.forEach(drape);pm.forEach(m=>m.visible=!!on);rws.forEach(r=>r.visible=!(on&&pm.length));if(on&&!stx){stx=new T.Texture(satImg);stx.generateMipmaps=true;stx.anisotropy=Math.min(8,rd.capabilities.getMaxAnisotropy());stx.needsUpdate=true;ssea.material.map=stx;ssea.material.needsUpdate=true}
   ssea.visible=!!on;sea.position.y=on?-.06:0;sea.material.color.set(on?'#091f3c':'#1a7f9b');for(const[m,c,k]of tops){m.map=on?stx:null;m.color.set(on?k:c);if(m.userData.vc)m.vertexColors=!on;m.needsUpdate=true}};
  // 陸地
@@ -527,7 +527,7 @@ function make3(T){
    const vt=(i,j)=>{const k=j*NX+i;let n=id.get(k);if(n===undefined){n=P.length/3;id.set(k,n);const h=G2[k];P.push(LX(DEM.x0+i*st),h>15?TOP+h/12192*1.5:TOP-.03,LZ(DEM.y1-j*st));for(const c of hyp(h,main))K.push(c/255)}return n};
    for(let j=0;j+stp<NY;j+=stp)for(let i=0;i+stp<NX;i+=stp){const a=j*NX+i,q=[a,a+stp,a+stp*NX,a+stp*NX+stp];if(!q.some(k=>G2[k]>15))continue;const m=q.some(k=>MM[k]>0);if(m!==!!main)continue;
     const A=vt(i,j),B=vt(i+stp,j),D=vt(i,j+stp),E=vt(i+stp,j+stp);I.push(A,D,B,B,D,E)}
-   const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(P,3));q.setAttribute('color',new T.Float32BufferAttribute(K,3));q.setIndex(I);q.computeVertexNormals();sc.add(new T.Mesh(uv(q),lm))}}
+   const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(P,3));q.setAttribute('color',new T.Float32BufferAttribute(K,3));q.setIndex(I);q.computeVertexNormals();const hq=new T.Mesh(uv(q),lm);sc.add(hq);hm.push(hq)}}
  // 夜色（蓋在陸地與山脈上，之後才畫飛機）
  const nt=new T.CanvasTexture(ni);nt.minFilter=T.LinearFilter;const X0=-50,X1=50,Z0=-40,Z1=40;
  const nm=new T.Mesh(new T.PlaneGeometry(X1-X0,Z1-Z0).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:nt,transparent:true,depthWrite:false,depthTest:false,fog:false}));nm.position.y=TOP+.015;nm.renderOrder=1;sc.add(nm);
@@ -568,7 +568,7 @@ function make3(T){
   const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45}));sc.add(gp,sd,l);return mdl[f.no]={g:gp,s:sd,l,ty:f.ty,lod}}
  const poly=p=>{const c=new T.CurvePath();for(let i=1;i<p.length;i++)c.add(new T.LineCurve3(p[i-1],p[i]));return c};
  const trM=new T.MeshBasicMaterial({color:'#ff5fa2',transparent:true});let tr=null,trK='';
- const ALT=a=>TOP+.002+(a||0)/40000*1.5,v=new T.Vector3(),day=new T.Color('#a9d8e6'),nit=new T.Color('#0a2233'),bg=new T.Color();
+ let EXG=1;const ALT=a=>TOP+.002+(a||0)/40000*1.5*EXG,v=new T.Vector3(),day=new T.Color('#a9d8e6'),nit=new T.Color('#0a2233'),bg=new T.Color();
  const pr=(x,y,z)=>{v.set(x,y,z).project(cam);return v.z>1?null:[(v.x+1)/2*W,(1-v.y)/2*H]};
  const ease=(k,g,q)=>C[k]+=(C[g]-C[k])*q;
  let nk='',cq=false;
@@ -579,6 +579,7 @@ function make3(T){
   const k=S.d+Math.floor(S.t/2);if(k!==nk){nk=k;nightImg(u=>130.6+X0+u*(X1-X0),w=>my(30.6)-(Z0+w*(Z1-Z0)));nt.needsUpdate=true}
   const ha=(S.t/60+.7-12)*15*R,lt=Math.max(0,Math.min(1,.25+Math.cos(ha)*1.1));bg.copy(nit).lerp(day,lt);sc.background=bg;sc.fog.color.copy(bg);hemi.intensity=.6;sun.intensity=.2+.28*lt;sun.position.set(-Math.sin(ha)*8,5+4*lt,6);
   // 位置
+  EXG=S.cock?1:1/3+2/3*Math.min(1,Math.max(0,(C.d-.5)/2.5));for(const m of hm){m.scale.y=EXG;m.position.y=TOP*(1-EXG)}
   const onS=new Set(on);let pos={};for(const f of F){const m=mdl[f.no];if(!onS.has(f)){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}const s=state(f,S.t),me=f.no===S.sel,vis=s.s!=='none'&&(me&&!f.off||(s.s!=='pre'&&s.s!=='arr'));if(!vis){if(m)m.g.visible=m.s.visible=m.l.visible=false;continue}
    const[o,a]=f.p.at(s.f);pos[f.no]={f,s,x:LX(o),z:LZ(a),y:ALT(s.alt),h:head(f,s)}}
   dense=Object.keys(pos).length>14;if(++mdl.n%600===0)for(const k in mdl)if(k!=='n'&&!FM.has(k)){const m=mdl[k];sc.remove(m.g,m.s,m.l);m.l.geometry.dispose();delete mdl[k]}
@@ -590,7 +591,7 @@ function make3(T){
   const u0=(ck?.05:1)*Math.min(1,.15+C.d*.75)*Math.max(.0055*Math.min(1,C.d/3),.0006*C.d*Math.min(1.5,Math.max(1,700/W))*Math.min(1,560/H)),ppu=H/(2*C.d*Math.tan(FOV/2)),u=ck?u0:Math.min(u0*Math.min(1,PS),Math.max(u0*Math.pow(Math.min(1,C.d/5),1.1)*PS,28*PS/(60*ppu),1/101000));
   const aps=apOn(on),near=ck||C.d<Math.max(.8,H/640);for(const k of near&&!ck?JPA:aps)airport(k);for(const k in apm){const m=apm[k],v=near||aps.includes(k),z=1;m.g.visible=near&&v&&!(!ck&&satOn()&&pm.length&&['TSA','TPE','HND'].includes(k)&&C.d<.25);m.g.scale.set(z,1,z);const h=hotAp(k),px=(aps.length>3?19:23)*(h?1.15:1),dd=cam.position.distanceTo(m.sp[0].position)*2*Math.tan(FOV/2)/H*px;m.sp.forEach((q,i)=>{q.visible=!near&&aps.includes(k)&&i===+h;q.scale.set(dd,dd,1)})}
   for(const m of rwB)m.color.setScalar(.45+.55*lt);for(const m of rwL)m.opacity=Math.max(0,1-lt*1.6);rwP.color.set('#93a88a').multiplyScalar(.4+.6*lt);
-  const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel&&!f.biz).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no:'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
+  const ks=new Set(S.real?[]:on.filter(f=>f.no===S.sel&&!f.biz).map(f=>f.a+f.b));const rf=S.real&&FM.get(S.sel),rn=rf&&onS.has(rf)&&rf.all?S.d+rf.no+'|'+Math.round(EXG*30):'';if(rn!==rk){rk=rn;if(rl){sc.remove(rl);rl.geometry.dispose();rl.material.dispose();rl=null}if(rn){const f=rf,v=[],w=[];for(let i=1;i<f.all.length;i++){const q=[f.all[i-1],f.all[i]],z=q[1][0]-q[0][0]>5?w:v;if(z===w){for(let k=0;k<40;k+=2)for(const u of[k/40,(k+1)/40])w.push(new T.Vector3(LX(q[0][1]+(q[1][1]-q[0][1])*u),ALT(q[0][3]+(q[1][3]-q[0][3])*u)+.01,LZ(q[0][2]+(q[1][2]-q[0][2])*u)))}else for(const e of q)v.push(new T.Vector3(LX(e[1]),ALT(e[3])+.004,LZ(e[2])))}rl=new T.LineSegments(new T.BufferGeometry().setFromPoints(v.concat(w)),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.75}));rl.renderOrder=3;sc.add(rl)}}for(const k of ks)route(k);for(const k in rts)rts[k].visible=ks.has(k);
   for(const n in pos){const p=pos[n],m=model(p.f),t=TY[p.f.ty],gr=t.w*.5+t.e*.45;m.g.visible=!(ck&&n===S.sel);m.s.visible=m.g.visible&&(!p.f.ot||n===S.sel);m.l.visible=p.s.gs!=null&&!ck;p.y+=gr*u;
    m.g.position.set(p.x,p.y,p.z);m.g.scale.setScalar(u);m.g.rotation.set(p.s.s==='up'?.14:p.s.s==='down'?-.04:0,-p.h,0);
    m.s.position.set(p.x,TOP+.009,p.z);m.s.scale.setScalar(u);m.s.rotation.y=-p.h;m.l.position.set(p.x,TOP+.008,p.z);m.l.scale.y=Math.max(.001,p.y-TOP-.008)}
@@ -608,7 +609,7 @@ function make3(T){
   apR=tg;ahs=[];for(const k of aps){const c=pr(LX(AP[k][0]),TOP,LZ(AP[k][1]));if(!c||S.cock)continue;ahs.push([k,c[0],c[1]]);if(aps.length>3){apq.push([k,c[0],c[1]]);continue}const s=apn(k);if(k==='TPE')c[0]<150?label(s,c[0]+12,c[1]-12):label(s,c[0]-12,c[1]-4,'right');else if(k==='TSA')label(s,c[0]+12,c[1]+14);else if(W-c[0]<170)label(s,W-8,c[1]+20,'right');else label(s,c[0]+12,c[1]-12)}apR=null;
   const ord=Object.keys(pos).sort((a,b)=>(b===S.sel)-(a===S.sel)||PIN.has(b)-PIN.has(a));PL=[];if(!ck)for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(c)PL.push([c[0],c[1],Math.max(5,TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))*.45),n])}
   for(const n of ord){const p=pos[n],c=pr(p.x,p.y,p.z);if(!c||ck&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>3)continue;hits.push([n,c[0],c[1]]);if(S.fol&&n===S.sel)continue;
-   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel)}PL=[];if(!S.cock)apDraw()}
+   const px=TY[p.f.ty].S*u*H/(2*Math.tan(FOV/2)*cam.position.distanceTo(v.set(p.x,p.y,p.z)))/2,w=p.f.east?1:-1;tag(p.f,c[0]+w*(px*.7+6),c[1]+w*(px*.5+8),w,n===S.sel,c[0],c[1],px*.7)}PL=[];if(!S.cock)apDraw()}
  const G0={size,draw,sat};size();sat(satOn());return G0}
 
 // ---- 介面 ----
