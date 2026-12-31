@@ -16,6 +16,9 @@ const want = c => CALLS.has(c.trim().replace(/^([A-Z]{3})0+/, '$1'));
 // 其他客機（航空公司班號）：呼號、機號、機型與位置，不寫入紀錄；私人飛機比照公務機，只送機型與位置。兩者都只列空中的飛機
 // 沒有呼號的客機（依機型或尺寸類別判斷）也算客機，附上識別碼供網頁辨認同一架；其餘沒有班號的才算私人飛機
 const AIRLINE = /^[A-Z]{3}\d[A-Z0-9]{0,3}$/;
+// 機場夜景頁：桃園、松山、羽田機場範圍內停在地面的客機（航空公司班號）另外放在 gd，只送呼號、機號、機型與位置，不寫入紀錄
+const GND = [[121.233, 25.077], [121.552, 25.069], [139.781, 35.549]];
+const nearAP = x => GND.some(([o, a]) => Math.abs(x.lon - o) < 0.06 && Math.abs(x.lat - a) < 0.05);
 const BIG = new Set('A19N A20N A21N A318 A319 A320 A321 A306 A310 A332 A333 A338 A339 A343 A346 A359 A35K A388 B712 B734 B737 B738 B739 B37M B38M B39M B3XM B744 B748 B752 B753 B762 B763 B764 B772 B773 B77L B77W B788 B789 B78X BCS1 BCS3 E170 E175 E75L E75S E190 E195 E290 E295 AT72 AT75 AT76 DH8C DH8D CRJ7 CRJ9 CRJX MD11 C919 AJ27 SU95'.split(' '));
 // 緊急狀態：飛機自己送出的緊急代碼（7700 一般緊急、7600 無線電失效、7500 非法干擾）
 const EMS = { 7700: 'general', 7600: 'nordo', 7500: 'unlawful' };
@@ -51,7 +54,7 @@ async function hold(r) {
 async function unhold() { const c = await load('lim'); if (c.n) await save('lim', { t: Date.now() / 1000, n: 0, wait: 0 }, 1800); }
 
 function pick(list) {
-  const ac = [], biz = [], mil = [], lh = [], ot = [], pv = [];
+  const ac = [], biz = [], mil = [], lh = [], ot = [], pv = [], gd = [];
   for (const x of list) {
     if (x.lat == null) continue;
     const age = x.seen_pos ?? 0, jet = JETS.has(x.t), g = x.alt_baro === 'ground';
@@ -62,9 +65,10 @@ function pick(list) {
     else if (jet) { if (!g && age < 60) biz.push(p); }
     else if (want(x.flight || '')) ac.push({ ...p, f: x.flight.trim(), r: x.r || '', lat: x.lat, lon: x.lon, gs: x.gs ?? 0, trk: x.track ?? x.true_heading });
     else if (FARC.has((x.flight || '').trim().replace(/^([A-Z]{3})0+/, '$1'))) lh.push({ ...p, f: x.flight.trim(), r: x.r || '' });
+    else if (g && age < 60 && AIRLINE.test((x.flight || '').trim()) && nearAP(x)) gd.push({ ...p, f: x.flight.trim(), r: x.r || '' });
     else if (!g && x.alt_baro != null && age < 60) { const f = (x.flight || '').trim(); if (AIRLINE.test(f)) ot.push({ ...p, f, r: x.r || '' }); else if (BIG.has(x.t) || /^A[345]$/.test(x.category || '')) ot.push({ ...p, f: '', r: x.r || '' }); else pv.push(p); }
   }
-  return { ac, biz, mil, lh, ot, pv };
+  return { ac, biz, mil, lh, ot, pv, gd };
 }
 
 async function refresh(i, c) {
@@ -100,7 +104,7 @@ async function live(n) {
     return [...m.values()];
   };
   const anon = ({ h, ...x }) => x; // 公務機與軍機不送出識別碼
-  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), ot: merge('ot').map(x => x.f ? anon(x) : x), pv: merge('pv').map(anon), src, limit };
+  return { ac: merge('ac'), biz: merge('biz').map(anon), mil: merge('mil').map(anon), lh: merge('lh').map(anon), ot: merge('ot').map(x => x.f ? anon(x) : x), pv: merge('pv').map(anon), gd: merge('gd').map(anon), src, limit };
 }
 
 // 全球軍機：一次查詢全部。只送出呼號、機型、登記國與位置，不送出識別碼，也不存進航跡紀錄。
@@ -192,13 +196,32 @@ async function record(env, ac, by) {
   else await caches.default.put(CKEY, new Response(body, { headers: { 'cache-control': 'public, max-age=25200' } }));
 }
 
+// 機場天氣（METAR）：美國航空氣象中心 aviationweather.gov 的公開資料，三個機場一次查詢，共用 10 分鐘
+const WX = 'RCTP,RCSS,RJTT';
+async function metar(ctx) {
+  const key = new Request('https://flight-live.store/metar'), hit = await caches.default.match(key);
+  if (hit) return hit;
+  let out;
+  try {
+    const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${WX}&format=json`, {
+      headers: { 'user-agent': 'flight-simulator (personal, non-commercial)' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return json({ error: 'metar ' + r.status }, 502);
+    const a = await r.json();
+    out = { t: Math.round(Date.now() / 1000), wx: Object.fromEntries((Array.isArray(a) ? a : []).map(m => [m.icaoId, { ob: m.obsTime, temp: m.temp, dewp: m.dewp, wdir: m.wdir, wspd: m.wspd, wgst: m.wgst,
+      visib: m.visib, altim: m.altim, wx: m.wxString || '', cl: (m.clouds || []).map(c => [c.cover, c.base]), raw: m.rawOb || '' }])) };
+  } catch (e) { return json({ error: 'metar unavailable' }, 502); }
+  const res = json(out, 200, { 'cache-control': 'public, max-age=600' });
+  ctx.waitUntil(caches.default.put(key, res.clone()));
+  return res;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method !== 'GET') return json({ error: 'GET only' }, 405);
     const q = new URL(request.url).searchParams, hex = q.get('trace');
     if (q.has('status')) { // 診斷用
       const s = await read(env);
-      return json({ version: 12, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
+      return json({ version: 13, flights: CALLS.size, storage: env.KV ? 'kv' : 'cache', lastRecordSecondsAgo: s.t ? Math.round(Date.now() / 1000 - s.t) : null, by: s.by || null, lastError: env.KV ? await env.KV.get('err', 'json') : null,
         points: Object.fromEntries(Object.entries(s.trail).map(([h, a]) => [a.f || h, (a.p || a).length])) });
     }
     if (hex !== null) {
@@ -214,9 +237,10 @@ export default {
       const s = await read(env), now = Date.now() / 1000, cs = await Promise.all(POINTS.map((_, i) => load(i))), lim = await limited();
       let m = await load('mil');
       if (env.KV && now - m.t > 120) { const k = await env.KV.get('mil', 'json'); if (k && k.t > m.t) m = k; }
-      return json({ version: 12, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
+      return json({ version: 13, src: cs.map(c => [c.t ? Math.round(now - c.t) : null, c.err || 0]), limit: lim ? Math.ceil(lim - now) : 0,
         mil: m.gm && now - m.t < MKEEP ? [Math.round(now - m.t), m.gm.length] : null, trail: s.t ? Math.round(now - s.t) : null });
     }
+    if (q.has('metar')) return metar(ctx);
     if (q.has('photo')) return photo(q.get('photo').toUpperCase());
     if (q.has('mil')) return world(env);
     const cache = caches.default, key = new Request(new URL('/live', request.url));
@@ -228,7 +252,7 @@ export default {
       if (old > 600) return json({ error: 'adsb.lol unavailable', src: L.src, limit: L.limit }, 502);
       return json({ v: 5, ac: s.ac.map(x => ({ ...x, age: x.age + old })), src: L.src, limit: L.limit });
     }
-    const res = json({ v: 7, ac, biz: L.biz, mil: L.mil, lh: L.lh, ot: L.ot, pv: L.pv, src: L.src, limit: L.limit }, 200, { 'cache-control': 'public, max-age=14' });
+    const res = json({ v: 8, ac, biz: L.biz, mil: L.mil, lh: L.lh, ot: L.ot, pv: L.pv, gd: L.gd, src: L.src, limit: L.limit }, 200, { 'cache-control': 'public, max-age=14' });
     ctx.waitUntil(Promise.all([cache.put(key, res.clone()), record(env, ac, 'page').catch(e => console.log('record', e))]));
     return res;
   },

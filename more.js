@@ -88,7 +88,8 @@
   const airport = k => {
     const p = window.ATC && ATC[k]; if (!p) return; dlg ??= el('dialog', 'dg'); const mk = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
     const a = document.createElement('div'), c = mk('button', '關閉'), g = mk('a', '看這個機場的時刻表 →'); g.href = 'globe.html#p=' + k; g.className = 'lk'; c.onclick = () => dlg.close(); atc(a, k);
-    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', 'LiveATC.net 的接收站多半由志願者架設，只有部分機場有塔台頻道。YouTube 直播是別人上傳的，常被下架，不一定找得到。本網站不嵌入、不轉播通話。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), c); if (!dlg.open) dlg.showModal();
+    const nv = ['TPE', 'TSA', 'HND'].includes(k) && mk('a', '機場夜景監看 →'); if (nv) { nv.href = 'airport.html#' + k; nv.className = 'lk'; }
+    dlg.replaceChildren(mk('h2', `${p[1]}機場 ${k}/${p[0]}`), a, mk('p', 'LiveATC.net 的接收站多半由志願者架設，只有部分機場有塔台頻道。YouTube 直播是別人上傳的，常被下架，不一定找得到。本網站不嵌入、不轉播通話。頻率僅供參考，不可用於飛航。'), g, document.createElement('br'), ...(nv ? [nv, document.createElement('br')] : []), c); if (!dlg.open) dlg.showModal();
   };
   window.MORE = { photo, atc, airport, open, close, toast, hide: () => { if (ts) ts.hidden = true; }, share, status };
 })();

@@ -107,6 +107,12 @@ Windows 可以雙擊 `setup-cloudflare.bat` 一鍵完成：登入 Cloudflare、�
 ### 資料來源限流
 adsb.lol 會限制查詢次數。轉接站每個區域最快 30 秒查一次；任何一個查詢被限流，就全部暫停 1、2、4 分鐘（連續被擋時加長，對方有指定時間就照做）。「更多」→「資料狀態」可以看目前情況。
 
+## 機場夜景監看（airport.html）
+從「更多」選單進入，可切換桃園、台北松山、東京羽田。畫面有道路燈光、跑道、滑行道、登機門、即時飛機（進場青色、離場綠色、地面白色、其他黃色、緊急紅色，附高度線）、跑道俯視小窗、天氣（METAR）、到離場看板與起降事件。
+- 看板與事件是依 ADS-B、時刻表與航線資料庫推測，可能漏掉或延遲；時間為台灣時間。
+- 天氣與地面飛機需要新版轉接站：執行 `setup-cloudflare.bat`。
+- 松山機場地面的 ADS-B 訊號很少。
+
 ## 準點統計怎麼算
 - 只有台北⇄羽田這 20 班有官方班表，所以只有它們計算早晚幾分鐘。
 - 抵達時間 = ADS-B 落地時間 + 估計滑行時間（羽田 9 分、桃園 8 分、松山 5 分），不是航空公司公布的數字。
@@ -138,4 +144,5 @@ adsb.lol 會限制查詢次數。轉接站每個區域最快 30 秒查一次；�
 - 航跡：[adsb.lol](https://www.adsb.lol) 與其貢獻者，[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。`tracks/` 內的衍生資料同樣以 ODbL 1.0 提供。
 - 機場影像：[Sentinel-2 cloudless - https://s2maps.eu](https://s2maps.eu) by EOX IT Services GmbH（Contains modified Copernicus Sentinel data 2016 & 2017），CC BY 4.0，經裁切與調整。
 - 衛星底圖：NASA Blue Marble。海岸線：Natural Earth。跑道：[OurAirports](https://ourairports.com/data/)（公有領域）。地形：ITU-R P.1511。
+- 機場夜景地圖：© OpenStreetMap 貢獻者（ODbL），經 [Overture Maps](https://overturemaps.org) 整理。天氣：[aviationweather.gov](https://aviationweather.gov) METAR。
 - 3D 程式庫：three.js r128，MIT 授權（見 `three.LICENSE.txt`）。
