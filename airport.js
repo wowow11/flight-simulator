@@ -132,11 +132,50 @@ $('ib').onclick = () => setIns(ins.hidden);
 
 // ---------- 飛機 ----------
 const COL = { arr: '#3dc8ff', dep: '#3dff5a', gnd: '#f2f6f8', ovr: '#ffd43b', oth: '#a7b4be', em: '#ff4d4d' };
-const MAT = Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, new T.MeshBasicMaterial({ color: c })]));
+const MAT = Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, new T.MeshLambertMaterial({ color: c, emissive: new T.Color(c).multiplyScalar(.38), side: T.DoubleSide })]));
+// 飛機用的光：天空光加斜上方的光，讓機身與機翼有明暗（地面、道路是不受光的材質，不會變）
+sc.add(new T.HemisphereLight('#dfe8ff', '#30343a', .75)); { const dl = new T.DirectionalLight('#ffffff', .6); dl.position.set(-.4, 1, .3); sc.add(dl); }
 const LMAT = Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, new T.LineBasicMaterial({ color: c, transparent: true, opacity: .75 })]));
 const shM = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .6, depthWrite: false });
-const GEO = (() => { const f = new T.CylinderGeometry(4, 3, 64, 8).rotateZ(Math.PI / 2), w = new T.BoxGeometry(14, 2, 60).translate(4, 0, 0), t = new T.BoxGeometry(8, 2, 22).translate(-28, 0, 0), v = new T.BoxGeometry(10, 14, 1.5).translate(-28, 7, 0); return [f, w, t, v]; })();
-function mkPlane(k) { const g = new T.Group(); for (const x of GEO) g.add(new T.Mesh(x, MAT[k])); const s = new T.Mesh(new T.CircleGeometry(40, 16).rotateX(-Math.PI / 2), shM); g.userData.sh = s; sc.add(g, s); return g; }
+// 飛機外形：以 64 公尺長、翼展 60 公尺的雙發廣體客機為基準（機頭朝 +x、上方 +y），
+// 機身（圓頭、尾部上翹）、後掠主翼（上反角、翼尖小翼）、水平尾翼、垂直尾翼、翼下發動機；合併成一個網格，減少繪圖次數
+const mergeG = L => { const P = [], N = []; for (let g of L) { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); }
+  const m = new T.BufferGeometry(); m.setAttribute('position', new T.Float32BufferAttribute(P, 3)); m.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); return m; };
+// 平面外形（x 向前、z 向右）擠出厚度 th，再依上反角 dh（度）向上傾
+const slab = (pts, th, dh, side) => { const sh = new T.Shape(); pts.forEach(([x, z], i) => i ? sh.lineTo(x, z * side) : sh.moveTo(x, z * side));
+  const g = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }).translate(0, 0, -th / 2).rotateX(Math.PI / 2); g.rotateX(-side * dh * R); return g; };
+function airliner(eng) {
+  const prof = [[32, 0], [31.6, .9], [30.8, 1.7], [29.4, 2.3], [27.5, 2.7], [24, 2.85], [-17, 2.85], [-22, 2.45], [-27, 1.6], [-31, .7], [-32.6, .25]];
+  const fu = new T.LatheGeometry(prof.map(([x, r]) => new T.Vector2(r, x)), 14).rotateZ(-Math.PI / 2);
+  const a = fu.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i); if (x < -17) a.setY(i, a.getY(i) + (-17 - x) * .075); }
+  const L = [fu];
+  for (const sd of [-1, 1]) {
+    // 主翼：翼根弦長 10.5、翼尖弦長 2.6、前緣後掠約 30 度；翼根在機身下半部
+    L.push(slab([[6, 0], [6, 2.6], [-10.6, 29.2], [-13.2, 29.6], [-4.8, 2.6], [-4.5, 0]], .9, 5, sd).translate(0, -1.2, 0));
+    const wl = new T.Shape(); wl.moveTo(-10.6, 0); wl.lineTo(-13.2, 0); wl.lineTo(-14.6, 2.6); wl.lineTo(-13.4, 2.6);
+    L.push(new T.ExtrudeGeometry(wl, { depth: .3, bevelEnabled: false }).translate(0, 0, -.15).translate(0, -1.2 + 29.4 * Math.tan(5 * R), 29.4 * sd)); // 小翼
+    // 水平尾翼
+    L.push(slab([[-23.5, 0], [-24.5, 1], [-30.6, 9.6], [-32.8, 9.6], [-30.2, 1], [-30.4, 0]], .45, 6, sd).translate(0, 1.2, 0));
+    // 發動機與掛架
+    for (const z of eng === 4 ? [9.8, 18.5] : [10.2]) {
+      const sp = z / 29.2, xl = 6 - 16.6 * sp, y = -1.2 + z * Math.tan(5 * R) - 1.9, r = eng === 4 ? 1.25 : 1.55, len = eng === 4 ? 4.8 : 6;
+      L.push(new T.CylinderGeometry(r * .92, r, len, 14, 1, true).rotateZ(Math.PI / 2).translate(xl + 1.8, y, z * sd));
+      L.push(new T.CylinderGeometry(r * .55, r * .55, .3, 14).rotateZ(Math.PI / 2).translate(xl + 1.8 + len / 2 - .2, y, z * sd)); // 進氣口
+      L.push(new T.BoxGeometry(3.2, 1.4, .35).translate(xl + .4, y + 1.2, z * sd)); // 掛架
+    }
+  }
+  // 垂直尾翼
+  const fs = new T.Shape(); fs.moveTo(-19.5, 2.2); fs.lineTo(-28.2, 12.6); fs.lineTo(-31.6, 12.6); fs.lineTo(-31.2, 1.4);
+  L.push(new T.ExtrudeGeometry(fs, { depth: .55, bevelEnabled: false }).translate(0, 0, -.275));
+  return mergeG(L);
+}
+const GEO = { 2: airliner(2), 4: airliner(4) };
+// 影子：主翼與機身的俯視輪廓
+const PLAN = (() => { const h = [[32, 0], [29, 1.8], [24, 2.9], [6, 2.9], [-10.6, 29.2], [-13.2, 29.6], [-4.8, 2.9], [-23.5, 2.5], [-30.6, 9.6], [-32.8, 9.6], [-30.4, 1.2], [-32.6, 0]];
+  const sh = new T.Shape(); [...h, ...h.slice(1, -1).reverse().map(([x, z]) => [x, -z])].forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z)); return new T.ShapeGeometry(sh).rotateX(Math.PI / 2); })();
+// 機身長度（公尺），依 ICAO 機型；查不到用一般窄體客機
+const LEN = t => { t = t || ''; const M = { A388: 73, A35K: 74, A359: 67, A339: 64, A333: 64, A332: 59, A321: 44.5, A21N: 44.5, A320: 37.6, A20N: 37.6, A319: 33.8, A318: 31.4, B77W: 74, B773: 74, B77L: 64, B772: 64, B748: 76, B744: 71, B78X: 68, B789: 63, B788: 57, B764: 61, B763: 55, B762: 49, B739: 42, B39M: 42, B738: 39.5, B38M: 39.5, B737: 33.6, BCS3: 38.7, BCS1: 35, E190: 36, E195: 38.7, E170: 29.9, E175: 31.7, AT76: 27.2, AT75: 27.2, AT72: 27.2, DH8D: 32.8, CRJ9: 36.2, CRJ7: 32.5 }; return M[t] || (/^C1\d\d|^PA|^SR2|^DA4/.test(t) ? 9 : /^(GLF|GL|CL|FA|C5|C6|LJ|E5)/.test(t) ? 22 : 40); };
+function mkPlane(k, t) { const g = new T.Group(), L = LEN(t) / 64; g.add(new T.Mesh(GEO[/^(A38|B74|A34)/.test(t || '') ? 4 : 2], MAT[k])); g.userData.len = L; const s = new T.Mesh(PLAN, shM); g.userData.sh = s; sc.add(g, s); return g; }
 const vlG = new T.BufferGeometry(), vl = new T.LineSegments(vlG, new T.LineBasicMaterial({ color: '#9aa8b4', transparent: true, opacity: .55 })); sc.add(vl);
 const FL = new Map(); // 追蹤中的飛機（key：識別碼或呼號；公務機、軍機、私人飛機每次重建，不保留航跡）
 const RMAX = 75; // 公里
@@ -235,7 +274,7 @@ const all = () => [...FL.values(), ...OTH];
 function upd() { // 每次收到資料：重新分類、標籤、航跡
   for (const f of all()) {
     const k = classify(f);
-    if (!f.m || f.cls !== k) { if (f.m) sc.remove(f.m, f.m.userData.sh); f.m = mkPlane(k); f.cls = k; }
+    if (!f.m || f.cls !== k) { if (f.m) sc.remove(f.m, f.m.userData.sh); f.m = mkPlane(k, f.t); f.cls = k; }
     if (!f.tag) { f.tag = document.createElement('div'); f.tag.onclick = e => { e.stopPropagation(); sel = f; card(); }; lb.append(f.tag); }
     f.tag.className = 'tg ' + k + (f.kind === 'pv' || f.kind === 'biz' ? ' s' : '') + (sel === f ? ' sel' : ''); f.tag.innerHTML = lab(f);
     if (f.key && !f.g && f.h.length > 1) { const v = f.h.map(q => P(q[0], q[1], q[2])); if (f.tl) { sc.remove(f.tl); f.tl.geometry.dispose(); } f.tl = new T.Line(new T.BufferGeometry().setFromPoints(v), LMAT[k]); sc.add(f.tl); }
@@ -251,13 +290,15 @@ function draw() {
   const L = all();
   for (const f of L) {
     if (!f.m) continue; const [o, a, h] = pos(f, now), p = P(o, a, h); f.p3 = p;
-    f.m.position.copy(p); f.m.rotation.set(0, -(f.trk - 90) * R, f.g ? 0 : Math.max(-.25, Math.min(.25, f.vr / 6000)));
+    f.m.position.copy(p); if (f.g) f.m.position.y = 2; f.m.rotation.set(0, -(f.trk - 90) * R, f.g ? 0 : Math.max(-.25, Math.min(.25, f.vr / 6000)));
     f.m.rotation.order = 'YZX';
-    const sh = f.m.userData.sh; sh.visible = !f.g; sh.position.set(p.x, 1.6, p.z);
+    const sh = f.m.userData.sh; sh.visible = !f.g; sh.position.set(p.x, 1.6, p.z); sh.rotation.set(0, f.m.rotation.y, 0);
     if (!f.g) vv.push(p.x, p.y, p.z, p.x, 1, p.z);
   }
   vlG.setAttribute('position', new T.Float32BufferAttribute(vv, 3));
-  const scl = c => { for (const f of L) if (f.m) { const d = c.isOrthographicCamera ? AH * 9 : f.m.position.distanceTo(c.position), s = Math.max(1.2, Math.min(10, d * (f.kind === 'pv' ? .002 : .0032)) * (f.g ? .8 : 1)); f.m.scale.setScalar(c.isOrthographicCamera ? AH / 520 * (f.kind === 'pv' ? .5 : 1) : s); f.m.userData.sh.scale.setScalar(s); } };
+  const scl = c => { const o = c.isOrthographicCamera, ih = o ? ins.getBoundingClientRect().height || 300 : H(), tf = Math.tan(cam.fov * R / 2);
+    for (const f of L) if (f.m) { const u = f.m.userData, wpp = o ? (c.top - c.bottom) / ih : 2 * f.m.position.distanceTo(c.position) * tf / ih, px = f.kind === 'pv' ? 14 : o ? 18 : 30;
+      const s = Math.max(u.len, px * wpp / 64); f.m.scale.setScalar(s); u.sh.scale.setScalar(s); } };
   scl(cam); rd.render(sc, cam);
   // 標籤
   const placed = [], w = W(), hh = H(), q = L.filter(f => f.p3).sort((a, b) => (sel === a ? -1 : sel === b ? 1 : 0) || PRI[a.cls] - PRI[b.cls] || a.p3.distanceTo(cam.position) - b.p3.distanceTo(cam.position));
